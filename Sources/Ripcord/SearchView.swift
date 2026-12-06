@@ -1127,7 +1127,19 @@ private struct ClipEditForm: View {
       }
     }
     // On the next pass: the search field it replaces is still first responder as it appears.
-    .onAppear { DispatchQueue.main.async { isFocused = true } }
+    .onAppear {
+      DispatchQueue.main.async {
+        isFocused = true
+        // Kept as typed: a command or password fixed here mustn't gain curly quotes or dashes.
+        guard let content = launcherPanel()?.contentView,
+          let textView = snippetTextView(in: content)
+        else { return }
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+      }
+    }
   }
 }
 
