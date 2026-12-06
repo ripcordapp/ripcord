@@ -397,19 +397,22 @@ private func temporaryDirectory() -> URL {
     #expect(
       row.actions.map(\.title) == [
         "Paste as Plain Text to App", "Copy to Clipboard", "Paste and Keep Window Open",
-        "Paste to App", "Pin Entry", "Save as Snippet", "Save as File…", "Delete Entry",
+        "Paste to App", "Edit", "Pin Entry", "Save as Snippet", "Save as File…", "Delete Entry",
         "Delete Recent Entries…", "Delete All Entries", "Configure Command…",
       ])
     #expect(
       row.actions.map(\.shortcut) == [
-        "↵", "⌘↵", "⌥↵", "⌃⌘↵", "⌘.", "⌘S", "⌥⇧⌘S", "⌃X", "⇧⌘X", "⌃⇧X", "⇧⌘,",
+        "↵", "⌘↵", "⌥↵", "⌃⌘↵", "⌘E", "⌘.", "⌘S", "⌥⇧⌘S", "⌃X", "⇧⌘X", "⌃⇧X", "⇧⌘,",
       ])
     #expect(row.actions[3].action == .clip(id, .pasteOtherFormat))
+    // Edit opens Pin Entry's section, as Raycast's.
+    #expect(row.actions[4].action == .clip(id, .edit))
+    #expect(row.actions[4].startsSection && !row.actions[5].startsSection)
     #expect(row.actions.last?.action == .configureMenu(BuiltinCommand.clipboardHistory.settingsKey))
     try history.togglePin(id)
     let pinned = try #require(
       Search.clipboardSections(for: "", history: history).first?.results.first)
-    #expect(pinned.actions[4].title == "Unpin Entry")
+    #expect(pinned.actions[5].title == "Unpin Entry")
     // Off, the plain paste is the other one.
     history.settings.preferPlainText = false
     let formatted = try #require(
@@ -434,6 +437,68 @@ private func temporaryDirectory() -> URL {
       image.map(\.title).prefix(3) == [
         "Paste to App", "Copy to Clipboard", "Paste and Keep Window Open",
       ])
+    // Only text can be edited; Pin Entry starts the section in its place.
+    #expect(!image.contains { $0.title == "Edit" })
+    #expect(image.first { $0.title == "Pin Entry" }?.startsSection == true)
+  }
+
+  /// Edit: the text and its digest change, the formatting goes; place, pin and counts stay.
+  @Test func editsATextEntry() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    try history.add(.text("old"), formatting: (Data("{\\rtf1 old}".utf8), "rtf"))
+    try history.add(.text("other"))
+    let id = try #require(history.items.last?.id)
+    try history.togglePin(id)
+    let format = try #require(history.formatURL(of: history.items[1]))
+    let before = history.items[1]
+    try history.setText("new", for: id)
+    let edited = history.items[1]
+    #expect(edited.id == id && edited.content == .text("new"))
+    #expect(edited.digest == ClipCapture.text("new").digest)
+    #expect(edited.formatFile == nil && !FileManager.default.fileExists(atPath: format.path))
+    #expect(edited.date == before.date && edited.isPinned && edited.copies == before.copies)
+    // Kept on disk.
+    #expect(ClipboardHistory(directory: directory).items[1].content == .text("new"))
+    // Copied again, the old text is a new entry; the new one moves the edited entry up.
+    try history.add(.text("old"))
+    #expect(history.items.count == 3)
+    try history.add(.text("new"))
+    #expect(history.items.count == 3 && history.items[0].id == id)
+  }
+
+  /// Edited to another entry's text, the two become one: the edited, pinned if either was.
+  @Test func editOntoAnotherEntrysTextMergesThem() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    try history.add(.text("foo"), formatting: (Data("{\\rtf1 foo}".utf8), "rtf"))
+    try history.add(.text("bar"))
+    let foo = history.items[1]
+    try history.togglePin(foo.id)
+    let format = try #require(history.formatURL(of: foo))
+    let bar = history.items[0].id
+    try history.setText("foo", for: bar)
+    #expect(history.items.map(\.id) == [bar] && history.items[0].isPinned)
+    #expect(!FileManager.default.fileExists(atPath: format.path))
+    try history.add(.text("foo"))
+    #expect(history.items.count == 1)
+  }
+
+  /// Unchanged text, or an entry that isn't text, is left as it is.
+  @Test func editLeavesUnchangedAndNonTextAlone() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    try history.add(.text("same"), formatting: (Data("{\\rtf1 same}".utf8), "rtf"))
+    try history.add(.files([URL(fileURLWithPath: "/tmp/a.txt")]))
+    let text = history.items[1]
+    try history.setText("same", for: text.id)
+    #expect(history.items[1] == text && history.formatURL(of: text) != nil)
+    let file = history.items[0]
+    try history.setText("x", for: file.id)
+    #expect(history.items[0] == file)
   }
 
   /// Save as Quicklink only on a link; a copied file has nothing to save as a file.
