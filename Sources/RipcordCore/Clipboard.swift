@@ -13,10 +13,11 @@ public struct ClipItem: Codable, Identifiable, Equatable, Sendable {
   }
 
   public let id: UUID
-  public let content: Content
+  // Set only by an edit of the text, which changes the digest with it.
+  public fileprivate(set) var content: Content
   /// SHA-256 of the text or image bytes, so copying the same thing again moves it up instead of
   /// adding it twice.
-  public let digest: String
+  public fileprivate(set) var digest: String
   /// When it was last copied.
   public var date: Date
   public var isPinned: Bool
@@ -134,7 +135,7 @@ public enum ClipCapture: Equatable, Sendable {
     pasteboard.string(forType: .init("org.nspasteboard.source")).flatMap { $0.isEmpty ? nil : $0 }
   }
 
-  static let maxTextBytes = 1 << 20
+  public static let maxTextBytes = 1 << 20
   static let maxImageBytes = 32 << 20
 
   var digest: String {
@@ -301,6 +302,24 @@ public struct ClipboardHistory: Sendable {
       guard case .image = item.content else { return false }
       return item.recognizedText == nil
     }
+  }
+
+  /// Replaces the text entry `id`'s text, as Raycast's Edit does. Its formatting goes, as it no
+  /// longer matches; where it sits, its pin and its counts stay. Unchanged text writes nothing.
+  /// An entry that already had the new text goes, its pin kept, so copying it finds only one.
+  public mutating func setText(_ text: String, for id: UUID) throws {
+    guard let item = item(id), case .text(let old) = item.content, old != text else { return }
+    var edited = item
+    edited.content = .text(text)
+    edited.digest = ClipCapture.text(text).digest
+    edited.formatFile = nil
+    let twins = items.filter { $0.id != id && $0.digest == edited.digest }
+    edited.isPinned = item.isPinned || twins.contains(where: \.isPinned)
+    let twinIDs = Set(twins.map(\.id))
+    items = items.compactMap { $0.id == id ? edited : twinIDs.contains($0.id) ? nil : $0 }
+    try save()
+    // After the save, so a failed one leaves history.json naming only files still there.
+    ([item] + twins).forEach(removeFile)
   }
 
   public mutating func togglePin(_ id: UUID) throws {

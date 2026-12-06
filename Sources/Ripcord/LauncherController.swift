@@ -150,6 +150,8 @@ enum LauncherMode: CaseIterable {
   case root, clipboard, snippets, snippetForm
   case emoji, scriptOutput, notes, quicklinks, quicklinkForm, scriptCommands
   case runningApps
+  /// Clipboard History's Edit: an entry's text, in a form.
+  case clipForm
   case files
   /// Search in Files: `in` and Space at the root, files by the text inside them.
   case filesContent
@@ -171,14 +173,14 @@ enum LauncherMode: CaseIterable {
 
   /// A form, with no query or rows: the footer names it, and ⌘↵ saves it.
   var isForm: Bool {
-    [.snippetForm, .quicklinkForm, .extensionForm].contains(self)
+    [.snippetForm, .quicklinkForm, .extensionForm, .clipForm].contains(self)
   }
 
   /// The command whose list this is; nil for the root search.
   var command: BuiltinCommand? {
     switch self {
     case .root: nil
-    case .clipboard: .clipboardHistory
+    case .clipboard, .clipForm: .clipboardHistory
     case .snippets: .searchSnippets
     case .snippetForm: .createSnippet
     case .quicklinks: .searchQuicklinks
@@ -356,6 +358,9 @@ final class LauncherModel {
     }
   }
   var quicklinkDraft = QuicklinkDraft()
+  /// The Clipboard History entry Edit is on, and its text as typed.
+  var clipEditID: UUID?
+  var clipText = ""
   /// The list a Save as form came from (Clipboard History's Save as Snippet or Save as Quicklink,
   /// Search Emoji's Save as Snippet): Esc goes back to it, as it was searched, keeping no draft.
   var returnsTo: LauncherMode?
@@ -1477,6 +1482,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
       rank(selected)
       perform(action?.action ?? selected.action)
     case .cancel:
+      if model.mode == .clipForm { return leaveClipForm() }
       if let list = model.returnsTo, model.mode.isForm {
         putBackSetAside()
         model.mode = list
@@ -3241,6 +3247,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if model.mode == .extensionForm { return submitExtensionForm() }
     if model.mode == .snippetForm { return saveDraft() }
     if model.mode == .quicklinkForm { return saveQuicklink() }
+    if model.mode == .clipForm { return saveClipEdit() }
   }
 
   /// Create Quicklink's ⌘↵: the Quicklink added, or the one edited changed, then the list on it,
@@ -3610,6 +3617,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
 
   /// An edit goes back to Search Snippets, where it started; anything else to the root search.
   private func goBack() {
+    if model.mode == .clipForm { return leaveClipForm() }
     // Where a borrowed form goes back to, read before its own draft is put back in its place.
     if let list = model.returnsTo, model.mode.isForm {
       putBackSetAside()
@@ -4128,7 +4136,54 @@ final class LauncherController: NSObject, NSWindowDelegate {
       (model.returnsTo, model.returnQuery) = from
     case .saveAsFile:
       saveClipToFile(id)
+    case .edit:
+      guard case .text(let text) = clipboard.history.item(id)?.content else { return }
+      model.menu = nil
+      (model.clipEditID, model.clipText) = (id, text)
+      let from = (model.mode, model.query)
+      model.mode = .clipForm
+      update("")
+      (model.returnsTo, model.returnQuery) = from
+    case .confirmEdit:
+      saveClipEdit(confirmed: true)
     }
+  }
+
+  /// Edit's ⌘↵: the entry's text changed, then back to the list on it, as Raycast's. An entry
+  /// copied with formatting loses it, so that's asked first.
+  private func saveClipEdit(confirmed: Bool = false) {
+    // Gone while the form was open: deleted, or dropped past the most kept.
+    guard let id = model.clipEditID, let item = clipboard.history.item(id),
+      case .text(let old) = item.content
+    else {
+      NSSound.beep()
+      return goBack()
+    }
+    let text = model.clipText
+    // Blank or huge text is never kept from a copy, so it isn't saved by an edit either.
+    guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+      text.utf8.count <= ClipCapture.maxTextBytes
+    else { return NSSound.beep() }
+    if text != old, item.formatFile != nil, !confirmed {
+      model.confirmation = Confirmation(
+        icon: .command(.clipboardHistory), title: "Update Content",
+        message:
+          "You will lose all other formats except for plain text. Are you sure you want to proceed?",
+        confirmTitle: "Update", action: .clip(id, .confirmEdit))
+      return
+    }
+    clipboard.setText(text, for: id)
+    leaveClipForm()
+  }
+
+  /// Out of Edit, saved or not: Clipboard History as it was searched, on the entry. Searched
+  /// afresh after the panel hid, which forgets the search.
+  private func leaveClipForm() {
+    let query = model.returnsTo == nil ? "" : model.returnQuery
+    putBackSetAside()
+    model.mode = .clipboard
+    update(query)
+    if let id = model.clipEditID { refreshRows(selecting: "clip:\(id)") }
   }
 
   /// Create Snippet's form filled with `text`, Esc going back to the list it came from, as

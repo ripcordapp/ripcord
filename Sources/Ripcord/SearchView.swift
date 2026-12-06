@@ -137,6 +137,8 @@ struct SearchView: View {
         SnippetForm(model: model)
       } else if model.mode == .quicklinkForm {
         QuicklinkForm(model: model)
+      } else if model.mode == .clipForm {
+        ClipEditForm(model: model)
       } else if model.mode == .extensionForm, let form = model.extensionForm {
         ExtensionFormView(model: model, form: form)
       } else if model.mode == .scriptOutput {
@@ -343,7 +345,7 @@ private struct EmptyState: View {
       "Save text you type again and again with Create Snippet."
     case .snippets:
       "No snippet contains “\(query)”."
-    case .snippetForm, .quicklinkForm, .extensionForm, .scriptOutput:
+    case .snippetForm, .quicklinkForm, .extensionForm, .clipForm, .scriptOutput:
       ""
     case .scriptCommands where query.trimmingCharacters(in: .whitespaces).isEmpty:
       "Script Commands in the folders set under Settings › Script Commands show up here."
@@ -1102,6 +1104,42 @@ private struct QuicklinkForm: View {
     }
     // On the next pass: the search field it replaces is still first responder as it appears.
     .onAppear { DispatchQueue.main.async { focus = .link } }
+  }
+}
+
+/// Clipboard History's Edit, as Raycast's: the entry's text in one box.
+private struct ClipEditForm: View {
+  @Bindable var model: LauncherModel
+  @FocusState private var isFocused: Bool
+
+  var body: some View {
+    formGrid {
+      // The label beside the box's first line, as an extension form's text box has it.
+      GridRow(alignment: .top) {
+        formLabel("Content").frame(height: Metrics.formFieldHeight)
+        TextEditor(text: $model.clipText)
+          .scrollContentBackground(.hidden)
+          .scrollIndicators(.never)
+          .padding(10)
+          .frame(width: Metrics.formFieldWidth, height: Metrics.formTextAreaHeight)
+          .field(isFocused: isFocused)
+          .focused($isFocused)
+      }
+    }
+    // On the next pass: the search field it replaces is still first responder as it appears.
+    .onAppear {
+      DispatchQueue.main.async {
+        isFocused = true
+        // Kept as typed: a command or password fixed here mustn't gain curly quotes or dashes.
+        guard let content = launcherPanel()?.contentView,
+          let textView = snippetTextView(in: content)
+        else { return }
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticSpellingCorrectionEnabled = false
+      }
+    }
   }
 }
 
@@ -2622,7 +2660,9 @@ private struct Footer: View {
             HStack(spacing: 6) {
               Text(
                 mode == .quicklinkForm
-                  ? "Save Quicklink" : mode == .extensionForm ? submitTitle : "Save Snippet")
+                  ? "Save Quicklink"
+                  : mode == .extensionForm
+                    ? submitTitle : mode == .clipForm ? "Save" : "Save Snippet")
               HStack(spacing: 2) {
                 Keycap("⌘")
                 Keycap("↵")
@@ -3227,7 +3267,7 @@ extension LauncherMode {
     case .extensionImage: ""
     case .emoji: "Search Emoji & Symbols…"
     case .notes: "Search Notes…"
-    case .snippetForm, .quicklinkForm, .extensionForm: ""
+    case .snippetForm, .quicklinkForm, .extensionForm, .clipForm: ""
     case .quicklinks: "Search Quicklinks…"
     case .scriptCommands: "Search Script Commands…"
     case .runningApps: "Search running apps…"

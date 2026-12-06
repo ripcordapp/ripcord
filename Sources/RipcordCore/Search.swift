@@ -289,6 +289,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
     case saveAsSnippet, saveAsQuicklink
     /// Save as File…: the text or image, written where the save panel says.
     case saveAsFile
+    /// Edit: a form on the text; `confirmEdit` saves it once losing its formatting is agreed to.
+    case edit, confirmEdit
   }
 
   public enum EmojiAction: Equatable, Sendable {
@@ -506,8 +508,9 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   }
 
   /// A Clipboard History entry's ⌘K, as Raycast's: its pastes and copy first, Open in Browser for
-  /// a link, then Pin Entry and the deletes. "to App" is the app the paste lands in. Only text has
-  /// formatting to keep or leave out, so only text gets the plain-text wording and ⌃⌘↵.
+  /// a link, then Edit for text, Pin Entry and the deletes. "to App" is the app the paste lands
+  /// in. Only text has formatting to keep or leave out, so only text gets the plain-text wording
+  /// and ⌃⌘↵.
   public static func clipMenu(
     id: UUID, isPinned: Bool, isText: Bool, link: URL?, settings: ClipboardSettings,
     savesAsFile: Bool = false
@@ -533,10 +536,18 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
             title: "Open in Browser", symbol: "globe", shortcut: "⌘O", action: .open($0),
             startsSection: true)
         }
-      ].compactMap { $0 } + [
+      ].compactMap { $0 }
+      // Raycast's Edit, for text, above Pin Entry in its section.
+      + (isText
+        ? [
+          MenuAction(
+            title: "Edit", symbol: "pencil", shortcut: "⌘E", action: .clip(id, .edit),
+            startsSection: true)
+        ] : [])
+      + [
         MenuAction(
           title: isPinned ? "Unpin Entry" : "Pin Entry", symbol: isPinned ? "pin.slash" : "pin",
-          shortcut: "⌘.", action: .clip(id, .togglePin), startsSection: true)
+          shortcut: "⌘.", action: .clip(id, .togglePin), startsSection: !isText)
       ]
       // Raycast's Save as…, for text: a snippet, a link's Quicklink, or a file; an image's file.
       + (isText
