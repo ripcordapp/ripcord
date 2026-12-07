@@ -80,8 +80,10 @@ extension Config {
   /// off items count too, so turning one back on can't clash. macOS lets two apps register the
   /// same keys, so only clashes inside Ripcord can be caught.
   public func owner(of hotkey: Hotkey, except target: HotkeyTarget) -> HotkeyTarget? {
-    assignments(includingDisabled: true).first { $0.hotkey == hotkey && $0.target != target }?
-      .target
+    assignments(includingDisabled: true).first {
+      $0.hotkey.overlaps(hotkey) && $0.target != target
+    }?
+    .target
   }
 
   private func assignments(includingDisabled: Bool) -> [(target: HotkeyTarget, hotkey: Hotkey)] {

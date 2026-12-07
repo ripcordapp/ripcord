@@ -1,10 +1,15 @@
 import Carbon.HIToolbox
 
 /// A global shortcut such as "option+space", in the form Carbon's RegisterEventHotKey takes, or
-/// a modifier pressed twice on its own, such as ⇧⇧ ("shift+shift"), as Raycast allows.
+/// a modifier pressed twice on its own, such as ⇧⇧ ("shift+shift"), as Raycast allows; a double
+/// tap can keep to one side, as right ⇧ ("rshift+rshift").
 public struct Hotkey: Equatable, Sendable {
+  /// The side of the keyboard a double-tapped modifier is on; nil takes either.
+  public enum Side: Sendable { case left, right }
+
   public let keyCode: UInt32
   public let modifiers: UInt32
+  public let side: Side?
 
   /// Nil unless `spec` is modifiers including ⌘, ⌥ or ⌃, then "space", "return", an arrow
   /// ("left", "right", "up", "down"), a letter, a digit or a symbol key such as "[" or "`"; or
@@ -13,10 +18,10 @@ public struct Hotkey: Equatable, Sendable {
     let parts = spec.lowercased().split(separator: "+").map {
       $0.trimmingCharacters(in: .whitespaces)
     }
-    if parts.count == 2, let first = Self.modifierFlags[parts[0]],
-      first == Self.modifierFlags[parts[1]]
+    if parts.count == 2, let (flag, side) = Self.tapped(parts[0]),
+      let (other, otherSide) = Self.tapped(parts[1]), flag == other, side == otherSide
     {
-      self.init(doubleTap: first)
+      self.init(doubleTap: flag, side: side)
       return
     }
     guard let key = parts.last, let code = Self.keyCodes[key] else { return nil }
@@ -28,13 +33,67 @@ public struct Hotkey: Equatable, Sendable {
 
   /// ⌃⌃, ⌥⌥, ⇧⇧ or ⌘⌘: `modifier` pressed twice with nothing else. Carbon can't register it;
   /// `DoubleTapDetector` spots it.
-  public init?(doubleTap modifier: UInt32) {
+  public init?(doubleTap modifier: UInt32, side: Side? = nil) {
     guard Self.ordered.contains(where: { $0.flag == modifier }) else { return nil }
     keyCode = Self.doubleTapKeyCode
     modifiers = modifier
+    self.side = side
   }
 
   public var isDoubleTap: Bool { keyCode == Self.doubleTapKeyCode }
+
+  /// The same double tap on the next side, as Raycast's recorder cycles a clicked key: left,
+  /// right, then either.
+  public var nextSide: Hotkey? {
+    guard isDoubleTap else { return nil }
+    let next: Side? =
+      switch side {
+      case .left: .right
+      case .right: nil
+      case nil: .left
+      }
+    return Hotkey(doubleTap: modifiers, side: next)
+  }
+
+  /// Whether both fire on the same keys: equal, or the same double tap where one takes either
+  /// side.
+  public func overlaps(_ other: Hotkey) -> Bool {
+    self == other
+      || (isDoubleTap && keyCode == other.keyCode && modifiers == other.modifiers
+        && (side == nil || other.side == nil))
+  }
+
+  /// The side a modifier key is on, from a flags-changed event's key code; nil for other keys.
+  public static func side(ofModifierKey keyCode: UInt16) -> Side? {
+    switch Int(keyCode) {
+    case kVK_Command, kVK_Option, kVK_Shift, kVK_Control: .left
+    case kVK_RightCommand, kVK_RightOption, kVK_RightShift, kVK_RightControl: .right
+    default: nil
+    }
+  }
+
+  /// A double tap's half of a spec: "shift", or "rshift" for the right one alone.
+  private static func tapped(_ part: String) -> (UInt32, Side?)? {
+    if let flag = modifierFlags[part] { return (flag, nil) }
+    let side: Side? =
+      switch part.first {
+      case "l": .left
+      case "r": .right
+      default: nil
+      }
+    guard let side, let flag = ordered.first(where: { $0.name == part.dropFirst() })?.flag
+    else { return nil }
+    return (flag, side)
+  }
+
+  /// "L" or "R" before a double tap's keycap.
+  private var sidePrefix: String {
+    switch side {
+    case .left: "L"
+    case .right: "R"
+    case nil: ""
+    }
+  }
 
   /// No key on any keyboard has this code.
   private static let doubleTapKeyCode: UInt32 = 0xFFFF
@@ -53,22 +112,25 @@ public struct Hotkey: Equatable, Sendable {
     else { return nil }
     self.keyCode = keyCode
     self.modifiers = modifiers & known
+    side = nil
   }
 
   /// The form the config file stores, e.g. "cmd+shift+k".
   public var spec: String {
     if isDoubleTap, let name = Self.ordered.first(where: { $0.flag == modifiers })?.name {
-      return name + "+" + name
+      let sided = sidePrefix.lowercased() + name
+      return sided + "+" + sided
     }
     let key = Self.keyCodes.first { $0.value == keyCode }?.key ?? ""
     return (Self.ordered.filter { modifiers & $0.flag != 0 }.map(\.name) + [key])
       .joined(separator: "+")
   }
 
-  /// Keycaps as macOS menus show them, e.g. ["⇧", "⌘", "K"] or ["⌘", "Space"].
+  /// Keycaps as macOS menus show them, e.g. ["⇧", "⌘", "K"] or ["⌘", "Space"]; a sided double
+  /// tap's as Raycast shows them, ["R⇧", "R⇧"].
   public var keycaps: [String] {
     if isDoubleTap, let symbol = Self.ordered.first(where: { $0.flag == modifiers })?.symbol {
-      return [symbol, symbol]
+      return [sidePrefix + symbol, sidePrefix + symbol]
     }
     let key = Self.keyCodes.first { $0.value == keyCode }?.key ?? ""
     return Self.ordered.filter { modifiers & $0.flag != 0 }.map(\.symbol)

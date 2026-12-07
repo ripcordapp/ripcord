@@ -77,6 +77,8 @@ enum Metrics {
   static let keycapFontSize: CGFloat = 10
   /// The ↵ drawn in a keycap.
   static let keycapGlyphFontSize: CGFloat = 9
+  /// The L or R of a double tap's keycap, as R⇧.
+  static let keycapSideFontSize: CGFloat = 7
   /// Clipboard History's and Search Snippets' preview of the text.
   static let previewFontSize: CGFloat = 12
   /// The Information heading under a preview.
@@ -99,6 +101,8 @@ enum Metrics {
   static let cardCaptionFontSize: CGFloat = 12
   /// A key held in Set Hotkey….
   static let cardKeyFontSize: CGFloat = 11
+  /// The L or R of a double tap's key in Set Hotkey…, small as Raycast's.
+  static let cardKeySideFontSize: CGFloat = 7
   /// Set Alias…'s and Set Hotkey…'s footer: the row and the hints.
   static let cardFooterFontSize: CGFloat = 12
   /// A form's fields, and its menus.

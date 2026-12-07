@@ -157,11 +157,9 @@ final class SettingsModel {
     return setHotkey(hotkey, for: target)
   }
 
-  /// The double tap a recorder's modifier change completes, as ⇧⇧.
+  /// The double tap a recorder's modifier change completes, as R⇧R⇧.
   func doubleTap(in event: NSEvent) -> Hotkey? {
-    recordTaps.modifiersChanged(
-      to: GlobalHotKey.carbonModifiers(event.modifierFlags), at: event.timestamp
-    ).flatMap { Hotkey(doubleTap: $0) }
+    GlobalHotKey.doubleTap(in: event, &recordTaps)
   }
 
   /// Saves `hotkey` as `target`'s; why it can't be otherwise.
