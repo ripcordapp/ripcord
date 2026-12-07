@@ -2015,7 +2015,7 @@ struct HotkeyRecorder: View {
             if isRecording {
               Text("Press keys…").foregroundStyle(.secondary)
             } else if let keycaps = spec.flatMap(Hotkey.init)?.keycaps {
-              ForEach(keycaps, id: \.self) { Keycap($0) }
+              ForEach(Array(keycaps.enumerated()), id: \.offset) { Keycap($0.element) }
             } else {
               Text(spec ?? "Add Hotkey").foregroundStyle(.tertiary)
             }

@@ -458,7 +458,9 @@ private struct KeycapRow: View {
   let keycaps: [String]
 
   var body: some View {
-    HStack(spacing: 3) { ForEach(keycaps, id: \.self) { Keycap($0) } }
+    HStack(spacing: 3) {
+      ForEach(Array(keycaps.enumerated()), id: \.offset) { Keycap($0.element) }
+    }
   }
 }
 
