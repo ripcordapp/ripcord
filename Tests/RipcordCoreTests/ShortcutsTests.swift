@@ -88,6 +88,14 @@ import Testing
     let free = try #require(Hotkey("cmd+shift+x"))
     #expect(config.owner(of: free, except: .launcher) == nil)
   }
+
+  @Test func aDoubleTapOnEitherSideClashesWithOneSide() throws {
+    var config = config
+    config.items["com.apple.Safari"]?.hotkey = "rshift+rshift"
+    let safari = HotkeyTarget.item("com.apple.Safari")
+    #expect(config.owner(of: try #require(Hotkey("shift+shift")), except: .launcher) == safari)
+    #expect(config.owner(of: try #require(Hotkey("lshift+lshift")), except: .launcher) == nil)
+  }
 }
 
 @Suite struct ShortcutSearchTests {

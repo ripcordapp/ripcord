@@ -2936,6 +2936,8 @@ private struct MenuCard: View {
 private struct ConfigureEditorCard: View {
   let editor: ConfigureEditor
   let onCommand: (SearchCommand) -> Void
+  /// The pointer over a key: a click changes both, so both light up.
+  @State private var keysHovered = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -2963,21 +2965,36 @@ private struct ConfigureEditorCard: View {
               .foregroundStyle(.secondary)
             HStack(spacing: 4) {
               ForEach(Array(shownKeys.enumerated()), id: \.offset) { _, key in
-                Text(key)
-                  .font(.system(size: Metrics.cardKeyFontSize, weight: .medium))
-                  .frame(minWidth: 22, minHeight: 22)
-                  .padding(.horizontal, key.count > 1 ? 4 : 0)
-                  .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+                CardKey(
+                  label: key, isLit: canCycleSide && keysHovered,
+                  onClick: canCycleSide ? { onCommand(.cycleHotkeySide) } : nil,
+                  onHover: { keysHovered = $0 })
               }
             }
             .opacity(isExample ? 0.6 : 1)
-            Text(editor.problem ?? (isExample ? "Modifiers and a key, or a modifier twice" : " "))
-              .font(.system(size: Metrics.cardCaptionFontSize))
-              .foregroundStyle(
-                editor.problem == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.red))
+            Group {
+              if let problem = editor.problem {
+                Text(problem).foregroundStyle(.red)
+              } else if isExample {
+                Text("Double Tap").foregroundStyle(.tertiary)
+              } else if canCycleSide {
+                HStack(spacing: 4) {
+                  Text("or click keys to edit further")
+                  // Raycast's ⓘ explains the click; Ripcord's names the sides it cycles.
+                  Glyph("info.circle", pointSize: Metrics.cardCaptionFontSize)
+                    .help("Click a key to switch between the left side, the right side and either.")
+                }
+                .foregroundStyle(.tertiary)
+              } else {
+                Text(" ")
+              }
+            }
+            .font(.system(size: Metrics.cardCaptionFontSize))
           }
           .frame(maxWidth: .infinity)
           .frame(height: 104)
+          // Keys shown instead may be under the pointer without its having entered them.
+          .onChange(of: canCycleSide) { keysHovered = false }
         }
       }
       Divider().opacity(0.5)
@@ -2990,7 +3007,8 @@ private struct ConfigureEditorCard: View {
           hint("Save", "↵")
         } else {
           hint("Back", "Esc")
-          hint("Close", "↵")
+          // Not while keys are held, as Raycast's.
+          if editor.modifiers.isEmpty { hint("Close", "↵") }
         }
       }
       .padding(.horizontal, 14)
@@ -3000,22 +3018,39 @@ private struct ConfigureEditorCard: View {
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
   }
 
-  /// The modifiers held, in macOS's order.
+  /// The modifiers held, in macOS's order, each as R⇧ or L⇧ when only one side is down.
   private var heldKeys: [String] {
-    [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-      .filter { editor.modifiers.contains($0.0) }.map(\.1)
+    // IOKit's device bits for each modifier's left and right key.
+    let keys: [(NSEvent.ModifierFlags, String, left: UInt, right: UInt)] = [
+      (.control, "⌃", 0x1, 0x2000), (.option, "⌥", 0x20, 0x40), (.shift, "⇧", 0x2, 0x4),
+      (.command, "⌘", 0x8, 0x10),
+    ]
+    let raw = editor.modifiers.rawValue
+    return keys.filter { editor.modifiers.contains($0.0) }.map { key in
+      switch (raw & key.left != 0, raw & key.right != 0) {
+      case (true, false): "L" + key.1
+      case (false, true): "R" + key.1
+      default: key.1
+      }
+    }
   }
 
-  /// The modifiers being held, else the hotkey set, else an example.
+  /// The modifiers being held, else the hotkey set, else Raycast's example.
   private var shownKeys: [String] {
     if !heldKeys.isEmpty { return heldKeys }
-    return editor.hotkey.flatMap(Hotkey.init)?.keycaps ?? ["⌃", "⌥", "K"]
+    return editor.hotkey.flatMap(Hotkey.init)?.keycaps ?? ["⌘", "⌘"]
   }
 
   private var isExample: Bool { heldKeys.isEmpty && editor.hotkey == nil }
 
+  /// A double tap set, whose keys a click moves to the next side.
+  private var canCycleSide: Bool {
+    heldKeys.isEmpty && editor.hotkey.flatMap(Hotkey.init)?.isDoubleTap == true
+  }
+
+  /// Nothing while keys are held, as Raycast's.
   private var hotkeyCaption: String {
-    if !heldKeys.isEmpty { return "Now a key" }
+    if !heldKeys.isEmpty { return " " }
     return isExample ? "e.g." : "Press ⌫ to delete"
   }
 
@@ -3054,10 +3089,45 @@ func title(
   return fallback.dropLast("App".count) + pasteTarget
 }
 
+/// A key in Set Hotkey…: R⇧ with its side small, as Raycast draws it, lit while a click on it
+/// would do something.
+private struct CardKey: View {
+  let label: String
+  let isLit: Bool
+  let onClick: (() -> Void)?
+  let onHover: (Bool) -> Void
+
+  var body: some View {
+    let key = Keycap.text(label, sideSize: Metrics.cardKeySideFontSize)
+      .font(.system(size: Metrics.cardKeyFontSize, weight: .medium))
+      .frame(minWidth: 22, minHeight: 22)
+      .padding(.horizontal, label.count > 1 ? 4 : 0)
+      .background(
+        Color.primary.opacity(isLit ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 5))
+    if let onClick {
+      Button(action: onClick) { key.contentShape(Rectangle()) }
+        .buttonStyle(.plain)
+        .onPointer(onHover)
+    } else {
+      key
+    }
+  }
+}
+
 struct Keycap: View {
   let label: String
 
   init(_ label: String) { self.label = label }
+
+  /// `label` with a double tap's L or R before its modifier drawn at `sideSize`, as Raycast's R⇧.
+  static func text(_ label: String, sideSize: CGFloat) -> Text {
+    guard label.count == 2, let side = label.first, "LR".contains(side),
+      let symbol = label.last, "⌃⌥⇧⌘".contains(symbol)
+    else { return Text(label) }
+    return Text(
+      "\(Text(String(side)).font(.system(size: sideSize, weight: .semibold)))\(Text(String(symbol)))"
+    )
+  }
 
   /// ↵ drawn as SF Symbols' return: the font's ↵ sits above ⌘ and the other modifiers.
   private var text: Text {
@@ -3075,7 +3145,8 @@ struct Keycap: View {
 
   var body: some View {
     // Filled and softly edged, like Raycast's keycaps.
-    text
+    (label.contains("↵")
+      ? text : Self.text(label, sideSize: Metrics.keycapSideFontSize))
       .font(.system(size: Metrics.keycapFontSize, weight: .medium))
       .foregroundStyle(.secondary)
       .padding(.horizontal, 4)

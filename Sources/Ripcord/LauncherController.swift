@@ -406,6 +406,8 @@ enum SearchCommand {
   case runMenuItem(Int)
   case selectMenuItem(Int)
   case editAlias(String)
+  /// A click on a double tap's key in Set Hotkey…: on to its next side.
+  case cycleHotkeySide
   /// A click on the calendar's day, with ⌘ or ⇧ held.
   case pickDay(Date, command: Bool, shift: Bool)
   /// The calendar's header arrows: the month before or after.
@@ -1377,6 +1379,7 @@ final class LauncherController: NSObject, NSWindowDelegate {
     if let editor = model.configureEditor {
       switch command {
       case .editAlias(let text): model.configureEditor?.alias = text
+      case .cycleHotkeySide: cycleHotkeySide(editor)
       case .submit where editor.kind == .alias:
         // Only a fresh press: Return held from the menu item that opened the card mustn't save.
         guard NSApp.currentEvent.map({ $0.type == .keyDown && $0.isARepeat }) != true else {
@@ -1543,7 +1546,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
         perform(items[index].action)
       }
     case .selectMenuItem(let index): model.menu?.selection = index
-    case .editAlias: break  // Only while Set Alias… is open, above.
+    // Only while Set Alias… or Set Hotkey… is open, above.
+    case .editAlias, .cycleHotkeySide: break
     }
   }
 
@@ -3180,7 +3184,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard model.configureEditor?.kind == .hotkey, let settings else { return }
     let modifiers = event.modifierFlags.intersection([.control, .option, .shift, .command])
     if event.type == .flagsChanged {
-      model.configureEditor?.modifiers = modifiers
+      // With the device bits (0x207F) that tell the left key from the right.
+      model.configureEditor?.modifiers = event.modifierFlags.intersection(
+        modifiers.union(NSEvent.ModifierFlags(rawValue: 0x207F)))
       // ⇧⇧ and the like, as Raycast's recorder takes them.
       guard let hotkey = settings.doubleTap(in: event) else { return }
       model.configureEditor?.problem =
@@ -3210,6 +3216,23 @@ final class LauncherController: NSObject, NSWindowDelegate {
     // As the file holds it, so a save that failed doesn't show as set.
     settings.load()
     model.configureEditor?.hotkey = settings.hotkey(of: target(key, in: settings.config.quicklinks))
+  }
+
+  /// Set Hotkey…'s double tap on its next side, saved as Raycast's recorder does on a click; a
+  /// side another hotkey holds is passed over to the one after it.
+  private func cycleHotkeySide(_ editor: ConfigureEditor) {
+    guard let settings, let current = editor.hotkey.flatMap(Hotkey.init) else { return }
+    let target = target(editor.settingsKey, in: settings.config.quicklinks)
+    var problem: String?
+    var next = current.nextSide
+    while let candidate = next, candidate != current {
+      problem = settings.setHotkey(candidate, for: target)
+      if problem == nil { break }
+      next = candidate.nextSide
+    }
+    model.configureEditor?.problem = problem ?? settings.loadError
+    settings.load()
+    model.configureEditor?.hotkey = settings.hotkey(of: target)
   }
 
   private func saveAlias(_ editor: ConfigureEditor) {

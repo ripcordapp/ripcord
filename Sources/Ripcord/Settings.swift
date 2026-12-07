@@ -129,7 +129,9 @@ final class SettingsModel {
     guard let target = recordingTarget else { return }
     let problem: String?
     if event.type == .flagsChanged {
-      guard let hotkey = doubleTap(in: event) else { return }
+      // Either side: this page has no keys to click over to the other, as the panel's card has.
+      guard let tapped = doubleTap(in: event), let hotkey = Hotkey(doubleTap: tapped.modifiers)
+      else { return }
       problem = setHotkey(hotkey, for: target)
     } else {
       recordTaps.keyPressed()
@@ -157,11 +159,9 @@ final class SettingsModel {
     return setHotkey(hotkey, for: target)
   }
 
-  /// The double tap a recorder's modifier change completes, as ⇧⇧.
+  /// The double tap a recorder's modifier change completes, as R⇧R⇧.
   func doubleTap(in event: NSEvent) -> Hotkey? {
-    recordTaps.modifiersChanged(
-      to: GlobalHotKey.carbonModifiers(event.modifierFlags), at: event.timestamp
-    ).flatMap { Hotkey(doubleTap: $0) }
+    GlobalHotKey.doubleTap(in: event, &recordTaps)
   }
 
   /// Saves `hotkey` as `target`'s; why it can't be otherwise.
@@ -2015,7 +2015,7 @@ struct HotkeyRecorder: View {
             if isRecording {
               Text("Press keys…").foregroundStyle(.secondary)
             } else if let keycaps = spec.flatMap(Hotkey.init)?.keycaps {
-              ForEach(keycaps, id: \.self) { Keycap($0) }
+              ForEach(Array(keycaps.enumerated()), id: \.offset) { Keycap($0.element) }
             } else {
               Text(spec ?? "Add Hotkey").foregroundStyle(.tertiary)
             }

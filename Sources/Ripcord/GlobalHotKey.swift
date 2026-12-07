@@ -14,8 +14,8 @@ enum GlobalHotKey {
   private static var registered: [EventHotKeyRef] = []
   private static var actions: [() -> Void] = []
   private static var handlerInstalled = false
-  /// Each double-tapped modifier's index in `actions`.
-  private static var doubleTaps: [UInt32: Int] = [:]
+  /// Each double tap's index in `actions`.
+  private static var doubleTaps: [(hotkey: Hotkey, index: Int)] = []
   private static var tapMonitors: [Any] = []
   private static var detector = DoubleTapDetector()
 
@@ -28,7 +28,7 @@ enum GlobalHotKey {
     var failures: [Int: OSStatus] = [:]
     for (index, entry) in entries.enumerated() {
       if entry.hotkey.isDoubleTap {
-        doubleTaps[entry.hotkey.modifiers] = index
+        doubleTaps.append((entry.hotkey, index))
         // Watched anyway, so it works as soon as the permission is granted.
         if !AXIsProcessTrusted() { failures[index] = needsAccessibility }
         continue
@@ -48,7 +48,7 @@ enum GlobalHotKey {
     for ref in registered { UnregisterEventHotKey(ref) }
     registered = []
     actions = []
-    doubleTaps = [:]
+    doubleTaps = []
     tapMonitors.forEach(NSEvent.removeMonitor)
     tapMonitors = []
   }
@@ -59,6 +59,13 @@ enum GlobalHotKey {
       (.command, cmdKey), (.option, optionKey), (.control, controlKey), (.shift, shiftKey),
     ]
     return pairs.filter { flags.contains($0.0) }.map { UInt32($0.1) }.reduce(0, |)
+  }
+
+  /// The double tap a flags-changed `event` completes in `detector`, on the side its key is.
+  static func doubleTap(in event: NSEvent, _ detector: inout DoubleTapDetector) -> Hotkey? {
+    detector.modifiersChanged(
+      to: carbonModifiers(event.modifierFlags), side: Hotkey.side(ofModifierKey: event.keyCode),
+      at: event.timestamp)
   }
 
   /// Other apps' keys through the global monitor, and the panel's and Settings' own through
@@ -88,10 +95,12 @@ enum GlobalHotKey {
       return
     }
     if event.type != .flagsChanged { return detector.keyPressed() }
-    guard
-      let modifier = detector.modifiersChanged(
-        to: carbonModifiers(event.modifierFlags), at: event.timestamp),
-      let index = doubleTaps[modifier], actions.indices.contains(index)
+    // The side tapped first, then a double tap that takes either.
+    guard let tapped = doubleTap(in: event, &detector),
+      let index =
+        (doubleTaps.first { $0.hotkey == tapped }
+        ?? doubleTaps.first { $0.hotkey == Hotkey(doubleTap: tapped.modifiers) })?.index,
+      actions.indices.contains(index)
     else { return }
     actions[index]()
   }
