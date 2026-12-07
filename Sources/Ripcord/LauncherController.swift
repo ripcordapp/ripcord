@@ -3184,7 +3184,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     guard model.configureEditor?.kind == .hotkey, let settings else { return }
     let modifiers = event.modifierFlags.intersection([.control, .option, .shift, .command])
     if event.type == .flagsChanged {
-      model.configureEditor?.modifiers = modifiers
+      // With the device bits (0x207F) that tell the left key from the right.
+      model.configureEditor?.modifiers = event.modifierFlags.intersection(
+        modifiers.union(NSEvent.ModifierFlags(rawValue: 0x207F)))
       // ⇧⇧ and the like, as Raycast's recorder takes them.
       guard let hotkey = settings.doubleTap(in: event) else { return }
       model.configureEditor?.problem =

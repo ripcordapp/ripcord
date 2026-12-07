@@ -3018,10 +3018,21 @@ private struct ConfigureEditorCard: View {
     .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Metrics.cardRadius))
   }
 
-  /// The modifiers held, in macOS's order.
+  /// The modifiers held, in macOS's order, each as R⇧ or L⇧ when only one side is down.
   private var heldKeys: [String] {
-    [(NSEvent.ModifierFlags.control, "⌃"), (.option, "⌥"), (.shift, "⇧"), (.command, "⌘")]
-      .filter { editor.modifiers.contains($0.0) }.map(\.1)
+    // IOKit's device bits for each modifier's left and right key.
+    let keys: [(NSEvent.ModifierFlags, String, left: UInt, right: UInt)] = [
+      (.control, "⌃", 0x1, 0x2000), (.option, "⌥", 0x20, 0x40), (.shift, "⇧", 0x2, 0x4),
+      (.command, "⌘", 0x8, 0x10),
+    ]
+    let raw = editor.modifiers.rawValue
+    return keys.filter { editor.modifiers.contains($0.0) }.map { key in
+      switch (raw & key.left != 0, raw & key.right != 0) {
+      case (true, false): "L" + key.1
+      case (false, true): "R" + key.1
+      default: key.1
+      }
+    }
   }
 
   /// The modifiers being held, else the hotkey set, else Raycast's example.
