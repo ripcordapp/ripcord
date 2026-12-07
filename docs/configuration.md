@@ -48,9 +48,9 @@ arrow (`left`, `right`, `up`, `down`), a letter, a digit or a symbol key (`` ` -
 as a US keyboard types them unshifted, so `cmd+shift+[`); or one modifier twice, as Raycast
 allows: `shift+shift` is ⇧ pressed twice on its own, on either side, and `rshift+rshift` (or
 `lshift+lshift`, `rcmd+rcmd`, `loption+loption`, `rctrl+rctrl`…) the right or left one only. Set
-Hotkey… records the side pressed; click its keys to switch between left, right and either. A
-double tap needs Accessibility, as snippet keywords do, and stands aside while a password field
-has secure input on.
+Hotkey… in the panel records the side pressed; click its keys to switch between left, right and
+either (Settings records either side). A double tap needs Accessibility, as snippet keywords do,
+and stands aside while a password field has secure input on.
 Clipboard History keeps its last 300 unpinned items (plus every pinned one), for as long as
 Settings › Clipboard History says (`clipboardHistory`'s `keepFor` is `day`, `week`, `month`,
 `threeMonths`, `sixMonths`, `year` or `unlimited`, and `maxEntries` the most kept, Unlimited

@@ -129,7 +129,9 @@ final class SettingsModel {
     guard let target = recordingTarget else { return }
     let problem: String?
     if event.type == .flagsChanged {
-      guard let hotkey = doubleTap(in: event) else { return }
+      // Either side: this page has no keys to click over to the other, as the panel's card has.
+      guard let tapped = doubleTap(in: event), let hotkey = Hotkey(doubleTap: tapped.modifiers)
+      else { return }
       problem = setHotkey(hotkey, for: target)
     } else {
       recordTaps.keyPressed()
