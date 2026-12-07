@@ -81,8 +81,7 @@ public struct Hotkey: Equatable, Sendable {
       case "r": .right
       default: nil
       }
-    guard let side, let flag = ordered.first(where: { $0.name == part.dropFirst() })?.flag
-    else { return nil }
+    guard let side, let flag = modifierFlags[String(part.dropFirst())] else { return nil }
     return (flag, side)
   }
 

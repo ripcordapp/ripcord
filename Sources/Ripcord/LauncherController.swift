@@ -3216,11 +3216,19 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.configureEditor?.hotkey = settings.hotkey(of: target(key, in: settings.config.quicklinks))
   }
 
-  /// Set Hotkey…'s double tap on its next side, saved as Raycast's recorder does on a click.
+  /// Set Hotkey…'s double tap on its next side, saved as Raycast's recorder does on a click; a
+  /// side another hotkey holds is passed over to the one after it.
   private func cycleHotkeySide(_ editor: ConfigureEditor) {
-    guard let settings, let next = editor.hotkey.flatMap(Hotkey.init)?.nextSide else { return }
+    guard let settings, let current = editor.hotkey.flatMap(Hotkey.init) else { return }
     let target = target(editor.settingsKey, in: settings.config.quicklinks)
-    model.configureEditor?.problem = settings.setHotkey(next, for: target) ?? settings.loadError
+    var problem: String?
+    var next = current.nextSide
+    while let candidate = next, candidate != current {
+      problem = settings.setHotkey(candidate, for: target)
+      if problem == nil { break }
+      next = candidate.nextSide
+    }
+    model.configureEditor?.problem = problem ?? settings.loadError
     settings.load()
     model.configureEditor?.hotkey = settings.hotkey(of: target)
   }

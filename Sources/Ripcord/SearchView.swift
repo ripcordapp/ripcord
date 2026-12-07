@@ -2936,6 +2936,8 @@ private struct MenuCard: View {
 private struct ConfigureEditorCard: View {
   let editor: ConfigureEditor
   let onCommand: (SearchCommand) -> Void
+  /// The pointer over a key: a click changes both, so both light up.
+  @State private var keysHovered = false
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -2963,7 +2965,10 @@ private struct ConfigureEditorCard: View {
               .foregroundStyle(.secondary)
             HStack(spacing: 4) {
               ForEach(Array(shownKeys.enumerated()), id: \.offset) { _, key in
-                CardKey(label: key, onClick: canCycleSide ? { onCommand(.cycleHotkeySide) } : nil)
+                CardKey(
+                  label: key, isLit: canCycleSide && keysHovered,
+                  onClick: canCycleSide ? { onCommand(.cycleHotkeySide) } : nil,
+                  onHover: { keysHovered = $0 })
               }
             }
             .opacity(isExample ? 0.6 : 1)
@@ -2988,6 +2993,8 @@ private struct ConfigureEditorCard: View {
           }
           .frame(maxWidth: .infinity)
           .frame(height: 104)
+          // Keys shown instead may be under the pointer without its having entered them.
+          .onChange(of: canCycleSide) { keysHovered = false }
         }
       }
       Divider().opacity(0.5)
@@ -3071,26 +3078,25 @@ func title(
   return fallback.dropLast("App".count) + pasteTarget
 }
 
-/// A key in Set Hotkey…: R⇧ with its side small, as Raycast draws it, and lit under the pointer
-/// when a click does something.
+/// A key in Set Hotkey…: R⇧ with its side small, as Raycast draws it, lit while a click on it
+/// would do something.
 private struct CardKey: View {
   let label: String
+  let isLit: Bool
   let onClick: (() -> Void)?
-  @State private var isHovered = false
+  let onHover: (Bool) -> Void
 
   var body: some View {
-    let key = Keycap.text(
-      label, sideSize: Metrics.cardKeySideFontSize
-    )
-    .font(.system(size: Metrics.cardKeyFontSize, weight: .medium))
-    .frame(minWidth: 22, minHeight: 22)
-    .padding(.horizontal, label.count > 1 ? 4 : 0)
-    .background(
-      Color.primary.opacity(isHovered ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 5))
+    let key = Keycap.text(label, sideSize: Metrics.cardKeySideFontSize)
+      .font(.system(size: Metrics.cardKeyFontSize, weight: .medium))
+      .frame(minWidth: 22, minHeight: 22)
+      .padding(.horizontal, label.count > 1 ? 4 : 0)
+      .background(
+        Color.primary.opacity(isLit ? 0.16 : 0.08), in: RoundedRectangle(cornerRadius: 5))
     if let onClick {
       Button(action: onClick) { key.contentShape(Rectangle()) }
         .buttonStyle(.plain)
-        .onPointer { isHovered = $0 }
+        .onPointer(onHover)
     } else {
       key
     }

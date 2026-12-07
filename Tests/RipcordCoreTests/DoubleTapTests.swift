@@ -36,6 +36,13 @@ import Testing
     #expect(sidedTap(&detector, shift, .right, at: 0.3) == Hotkey(doubleTap: shift))
   }
 
+  @Test func aStrayTapOnTheOtherSideDoesntSwallowTheNextPair() {
+    var detector = DoubleTapDetector()
+    _ = sidedTap(&detector, shift, .left, at: 0)
+    _ = sidedTap(&detector, shift, .right, at: 0.3)
+    #expect(sidedTap(&detector, shift, .right, at: 0.6) == Hotkey(doubleTap: shift, side: .right))
+  }
+
   @Test func twoQuickTapsFireOnTheSecondRelease() {
     var detector = DoubleTapDetector()
     #expect(tap(&detector, shift, at: 0) == nil)
@@ -124,6 +131,9 @@ import Testing
     #expect(Hotkey("lcmd+lcmd")?.keycaps == ["L⌘", "L⌘"])
     #expect(Hotkey("roption+roption")?.spec == "roption+roption")
     #expect(Hotkey("rctrl+rctrl")?.side == .right)
+    // The aliases plain specs take.
+    #expect(Hotkey("rcommand+rcmd") == Hotkey("rcmd+rcmd"))
+    #expect(Hotkey("lalt+lalt")?.spec == "loption+loption")
     // Both halves must agree, and a side names only a double tap.
     #expect(Hotkey("lshift+rshift") == nil)
     #expect(Hotkey("rshift+shift") == nil)

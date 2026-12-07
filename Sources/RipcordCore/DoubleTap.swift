@@ -32,8 +32,14 @@ public struct DoubleTapDetector: Sendable {
         return nil
       }
       if let tap, tap.modifier == press.modifier, press.at - tap.at <= Self.interval {
+        guard tap.side == press.side else {
+          // Left then right: either side's double tap, and the right one may yet be the first
+          // of a one-sided pair.
+          self.tap = (press.modifier, press.side, time)
+          return Hotkey(doubleTap: press.modifier)
+        }
         self.tap = nil
-        return Hotkey(doubleTap: press.modifier, side: tap.side == press.side ? press.side : nil)
+        return Hotkey(doubleTap: press.modifier, side: press.side)
       }
       tap = (press.modifier, press.side, time)
       return nil
