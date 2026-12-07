@@ -121,9 +121,12 @@ final class WindowManager {
     // Just carried to another screen, a window can still be held to the old one's edges
     // (TextEdit's stopped at the old screen's right edge); a moment later it takes the whole
     // size, as Raycast's Move to Next Display gives it.
-    if acrossScreens, let placed = self.frame(of: window), placed.size != frame.size {
+    if acrossScreens, resized == .success, let placed = self.frame(of: window),
+      placed.size != frame.size
+    {
       usleep(50_000)
       AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
+      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
     }
     return moved == .success || resized == .success
   }
