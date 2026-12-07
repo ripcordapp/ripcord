@@ -9,6 +9,8 @@ public struct DoubleTapDetector: Sendable {
   public static let interval: TimeInterval = 0.35
 
   private var held: UInt32 = 0
+  /// The sides of the press's modifier that are down: both for a moment when typed fast.
+  private var sidesDown: Set<Hotkey.Side> = []
   /// The press in progress, if it's one modifier alone.
   private var press: (modifier: UInt32, side: Hotkey.Side?, at: TimeInterval)?
   /// The tap just finished, waiting for its second.
@@ -21,36 +23,54 @@ public struct DoubleTapDetector: Sendable {
   public mutating func modifiersChanged(
     to modifiers: UInt32, side: Hotkey.Side? = nil, at time: TimeInterval
   ) -> Hotkey? {
-    // Caps Lock and fn change the flags without changing these four.
-    guard modifiers != held else { return nil }
+    guard modifiers != held else {
+      // Caps Lock and fn change the flags without changing these four; the other side of the
+      // modifier pressed does too, which comes down before the first is up when typed fast.
+      guard let side, let press else { return nil }
+      if sidesDown.remove(side) != nil { return nil }
+      sidesDown.insert(side)
+      // Left then right rolled together: the left tap ends as the right one starts.
+      let completed = release(press, at: time)
+      self.press = (press.modifier, side, time)
+      return completed
+    }
     defer { held = modifiers }
     if modifiers == 0 {
+      sidesDown = []
       guard let press else { return nil }
       self.press = nil
-      guard time - press.at <= Self.interval else {
-        tap = nil
-        return nil
-      }
-      if let tap, tap.modifier == press.modifier, press.at - tap.at <= Self.interval {
-        guard tap.side == press.side else {
-          // Left then right: either side's double tap, and the right one may yet be the first
-          // of a one-sided pair.
-          self.tap = (press.modifier, press.side, time)
-          return Hotkey(doubleTap: press.modifier)
-        }
-        self.tap = nil
-        return Hotkey(doubleTap: press.modifier, side: press.side)
-      }
-      tap = (press.modifier, press.side, time)
-      return nil
+      return release(press, at: time)
     }
     // One modifier coming down from none starts a press; anything else is a chord.
     if held == 0, modifiers.nonzeroBitCount == 1 {
       press = (modifiers, side, time)
+      sidesDown = side.map { [$0] } ?? []
     } else {
       press = nil
       tap = nil
     }
+    return nil
+  }
+
+  /// `press` let go of at `time`: the second tap of a pair, or the first.
+  private mutating func release(
+    _ press: (modifier: UInt32, side: Hotkey.Side?, at: TimeInterval), at time: TimeInterval
+  ) -> Hotkey? {
+    guard time - press.at <= Self.interval else {
+      tap = nil
+      return nil
+    }
+    if let tap, tap.modifier == press.modifier, press.at - tap.at <= Self.interval {
+      guard tap.side == press.side else {
+        // Left then right: either side's double tap, and the right one may yet be the first
+        // of a one-sided pair.
+        self.tap = (press.modifier, press.side, time)
+        return Hotkey(doubleTap: press.modifier)
+      }
+      self.tap = nil
+      return Hotkey(doubleTap: press.modifier, side: press.side)
+    }
+    tap = (press.modifier, press.side, time)
     return nil
   }
 

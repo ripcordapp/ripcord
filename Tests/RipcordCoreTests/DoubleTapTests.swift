@@ -43,6 +43,27 @@ import Testing
     #expect(sidedTap(&detector, shift, .right, at: 0.6) == Hotkey(doubleTap: shift, side: .right))
   }
 
+  @Test func leftAndRightRolledTogetherAreTwoTaps() {
+    var detector = DoubleTapDetector()
+    // Right twice, then left and right typed fast: right comes down before left is up.
+    _ = sidedTap(&detector, shift, .right, at: 0)
+    #expect(sidedTap(&detector, shift, .right, at: 0.2) == Hotkey(doubleTap: shift, side: .right))
+    #expect(detector.modifiersChanged(to: shift, side: .left, at: 0.4) == nil)
+    #expect(detector.modifiersChanged(to: shift, side: .right, at: 0.45) == nil)
+    #expect(detector.modifiersChanged(to: shift, side: .left, at: 0.5) == nil)
+    #expect(detector.modifiersChanged(to: 0, side: .right, at: 0.55) == Hotkey(doubleTap: shift))
+  }
+
+  @Test func capsLockWhileAModifierIsHeldIsNoSecondSide() {
+    var detector = DoubleTapDetector()
+    _ = tap(&detector, shift, .left, at: 0)
+    _ = detector.modifiersChanged(to: shift, side: .left, at: 0.2)
+    #expect(detector.modifiersChanged(to: shift, side: nil, at: 0.25) == nil)
+    #expect(
+      detector.modifiersChanged(to: 0, side: .left, at: 0.3)
+        == Hotkey(doubleTap: shift, side: .left))
+  }
+
   @Test func twoQuickTapsFireOnTheSecondRelease() {
     var detector = DoubleTapDetector()
     #expect(tap(&detector, shift, at: 0) == nil)
