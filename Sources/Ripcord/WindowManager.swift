@@ -80,7 +80,8 @@ final class WindowManager {
       target = placed
     }
 
-    guard move(window, of: appElement, to: target) else {
+    let acrossScreens = !screens[index].full.contains(CGPoint(x: target.midX, y: target.midY))
+    guard move(window, of: appElement, to: target, acrossScreens: acrossScreens) else {
       // Full screen, or a window that can't be moved or resized.
       NSSound.beep()
       return nil
@@ -100,7 +101,9 @@ final class WindowManager {
   /// Position, then size, then position again: a window can't grow past the screen's edge from
   /// where it is, and one with a minimum size ends up a little off until it's moved back.
   /// False when the window refused the new position or size.
-  private func move(_ window: AXUIElement, of app: AXUIElement, to frame: CGRect) -> Bool {
+  private func move(
+    _ window: AXUIElement, of app: AXUIElement, to frame: CGRect, acrossScreens: Bool
+  ) -> Bool {
     // Apps with AXEnhancedUserInterface on (VoiceOver turns it on) animate each change and drop
     // some; it's off while moving, as Rectangle does.
     let enhanced = "AXEnhancedUserInterface" as CFString
@@ -115,6 +118,16 @@ final class WindowManager {
     let moved = AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
     let resized = AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
     AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+    // Just carried to another screen, a window can still be held to the old one's edges
+    // (TextEdit's stopped at the old screen's right edge); a moment later it takes the whole
+    // size, as Raycast's Move to Next Display gives it.
+    if acrossScreens, resized == .success, let placed = self.frame(of: window),
+      placed.size != frame.size
+    {
+      usleep(50_000)
+      AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, dimensions)
+      AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, position)
+    }
     return moved == .success || resized == .success
   }
 
