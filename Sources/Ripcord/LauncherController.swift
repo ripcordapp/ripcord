@@ -996,7 +996,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
     model.backdrop?.state.queryLength = query.count
     model.query = query
     model.sections = sections(for: query)
-    model.selection = 0
+    // Clipboard History starts on the latest copy, below the pinned entries, as Raycast's does.
+    model.selection =
+      model.mode == .clipboard ? model.results.firstIndex { !$0.isPinned } ?? 0 : 0
     model.menu = nil
     model.argumentMenu = nil
     // New rows from elsewhere (`ripcord open`) while a dropdown had the keys: they go back to the
