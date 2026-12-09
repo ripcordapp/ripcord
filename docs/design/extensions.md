@@ -371,8 +371,9 @@ root search and the menu bar, and must never leave the Mac in the state they set
   for the process to take what is left from. A command that gave no end has `"resume": {}`. One
   whose end has passed isn't started; nor is one turned off or uninstalled meanwhile. Stopped by
   its Stop action, or ended by itself, a command is not started again. Nor is any once the Mac
-  has restarted since (the file is older than `kern.boottime`), as Raycast's Coffee is off after
-  a restart: each is cleaned up after, and one set to start at launch starts afresh.
+  has restarted since, as Raycast's Coffee is off after a restart: the file's `boot`, the
+  `kern.bootsessionuuid` what ran was left in, is no longer the Mac's. One whose process Ripcord
+  didn't stop is cleaned up after, and one set to start at launch starts afresh.
 - **What's on is in every request.** Any request to a command of the extension, in any mode
   and to a `cleanup`, has `running` while one of its background commands is on: an object by
   command name, each with the `arguments` it was started with and the `endsAt` its status last

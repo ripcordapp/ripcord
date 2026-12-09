@@ -149,10 +149,14 @@ extension Search {
   }
 }
 
-/// The `background` commands that run, kept in a file so the next launch starts them again and
-/// puts right what a Ripcord that went without quitting left.
+/// The `background` commands that run, kept in a file so the next launch starts them again,
+/// unless the Mac restarted meanwhile, and puts right what a Ripcord that went without quitting
+/// left.
 public struct BackgroundState: Codable, Equatable, Sendable {
   public var running: [Entry] = []
+  /// The Mac's boot session that what's in `running` was left in, set as a launch deals with it:
+  /// a start or a quit before that keeps the one read, so a restart still tells.
+  public var boot: String? = nil
 
   public struct Entry: Codable, Equatable, Sendable {
     /// The command's settings key.
@@ -176,7 +180,10 @@ public struct BackgroundState: Codable, Equatable, Sendable {
     public func resumes(at now: Date) -> Bool { endsAt.map { $0 > now } ?? true }
   }
 
-  public init(running: [Entry] = []) { self.running = running }
+  public init(running: [Entry] = [], boot: String? = nil) {
+    self.running = running
+    self.boot = boot
+  }
 
   public static var url: URL {
     URL.applicationSupportDirectory.appending(path: "Ripcord/background.json")
@@ -200,30 +207,31 @@ public struct BackgroundState: Codable, Equatable, Sendable {
     try? data.write(to: url, options: .atomic)
   }
 
-  /// Whether the file was last written before the Mac started (`bootedAt`): what ran then isn't
-  /// started again after a restart, as Raycast's Coffee isn't. Not so when either time is unknown.
-  public static func precedesBoot(at url: URL, bootedAt: Date? = bootTime) -> Bool {
-    let saved = try? url.resourceValues(forKeys: [.contentModificationDateKey])
-      .contentModificationDate
-    guard let saved, let bootedAt else { return false }
-    return saved < bootedAt
+  /// Whether the Mac restarted since what's in `running` was left (`session` is the boot session
+  /// now): it isn't started again then, as Raycast's Coffee isn't. Not so when either is unknown,
+  /// as in a file an older Ripcord wrote.
+  public func precedesBoot(_ session: String? = BackgroundState.bootSession) -> Bool {
+    guard let boot, let session else { return false }
+    return boot != session
   }
 
-  /// When the Mac started: the kernel's own time, as uptime stops counting while it sleeps.
-  public static var bootTime: Date? {
-    var time = timeval()
-    var size = MemoryLayout<timeval>.stride
-    guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return nil }
-    return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000)
+  /// The kernel's name for this boot, new at every start of the Mac: unlike its boot time, it
+  /// doesn't move when the clock is set.
+  public static var bootSession: String? {
+    var size = 0
+    guard sysctlbyname("kern.bootsessionuuid", nil, &size, nil, 0) == 0 else { return nil }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctlbyname("kern.bootsessionuuid", &buffer, &size, nil, 0) == 0 else { return nil }
+    return String(decoding: buffer.prefix { $0 != 0 }, as: UTF8.self)
   }
 
   /// With `entry` in the place of the one for its command, or added.
   public func setting(_ entry: Entry) -> BackgroundState {
-    BackgroundState(running: running.filter { $0.key != entry.key } + [entry])
+    BackgroundState(running: running.filter { $0.key != entry.key } + [entry], boot: boot)
   }
 
   public func removing(_ key: String) -> BackgroundState {
-    BackgroundState(running: running.filter { $0.key != key })
+    BackgroundState(running: running.filter { $0.key != key }, boot: boot)
   }
 }
 
