@@ -338,6 +338,29 @@ import os
     #expect(state.running[0].resumes(at: .distantFuture))
   }
 
+  @Test func whatRanBeforeTheMacRestartedIsToldByItsBootSession() throws {
+    let url = FileManager.default.temporaryDirectory.appending(
+      path: "\(UUID().uuidString)/Ripcord/background.json")
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    let coffee = BackgroundState.Entry(key: "extension:coffee/caffeinate", arguments: [:])
+    // A file an older Ripcord wrote, or none: no session to tell by, so it's started again.
+    #expect(!BackgroundState(running: [coffee]).precedesBoot("B"))
+    #expect(!BackgroundState.load(from: url).precedesBoot("B"))
+    let state = BackgroundState(running: [coffee], boot: "A")
+    #expect(state.precedesBoot("B"))
+    #expect(!state.precedesBoot("A"))
+    #expect(!state.precedesBoot(nil))
+    // A start, a stop and the file all keep the session, so a quit before the launch has dealt
+    // with what was left doesn't hide the restart.
+    state.setting(.init(key: "extension:lid/on", arguments: [:]))
+      .removing("extension:coffee/caffeinate").save(to: url)
+    #expect(BackgroundState.load(from: url).boot == "A")
+    // The kernel's own reads, and is this boot's.
+    let session = try #require(BackgroundState.bootSession)
+    #expect(UUID(uuidString: session) != nil)
+    #expect(!BackgroundState(running: [coffee], boot: session).precedesBoot())
+  }
+
   private func manifest(_ json: String) throws -> ExtensionManifest {
     try JSONDecoder().decode(ExtensionManifest.self, from: Data(json.utf8))
   }

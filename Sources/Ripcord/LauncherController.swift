@@ -595,7 +595,8 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
   }
 
-  /// At launch, once the settings are read: what ran as Ripcord last went starts again.
+  /// At launch, once the settings are read: what ran as Ripcord last went starts again, unless
+  /// the Mac restarted since.
   func resumeBackgrounds() {
     // Read now, ahead of the panel's first show: what's turned off is told by these.
     rescanScripts()

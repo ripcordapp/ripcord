@@ -113,7 +113,8 @@ final class BackgroundCommands {
   }
 
   /// As Ripcord quits: every process is stopped and cleaned up after, so nothing it set outlives
-  /// Ripcord, and what ran stays in the file for the next launch to start again.
+  /// Ripcord, and what ran stays in the file for the next launch to start again, if the Mac
+  /// hasn't restarted by then.
   func quit() {
     isQuitting = true
     next = [:]
@@ -135,19 +136,28 @@ final class BackgroundCommands {
   /// At launch: what the last Ripcord left running. One whose process it didn't stop, as after
   /// a crash, is stopped now and cleaned up after; then each starts again with the arguments it
   /// had, but one whose time ran out meanwhile, or that's turned off, which is cleaned up after
-  /// instead, or gone. Then a command that starts at launch (`launches`) does, unless it was
-  /// started again already, after any cleanup of its own.
+  /// instead, or gone. None starts again once the Mac has restarted since: one whose process
+  /// wasn't stopped is cleaned up after. Then a command that starts at launch (`launches`) does,
+  /// unless it was started again already, after any cleanup of its own. One started by hand
+  /// before this ran, as when the settings didn't read at launch, is left as it is.
   func resume(
     _ commands: [ExtensionCommand], isOn: (ExtensionCommand) -> Bool,
     launches: (ExtensionCommand) -> Bool, preferences: [String: [String: String]]
   ) {
-    let left = state.running
+    let restarted = state.precedesBoot()
+    let live = Set(keys)
+    let left = state.running.filter { !live.contains($0.key) }
     // One whose process may still run stays in the file until it's stopped and cleaned up
     // after: a Ripcord that dies meanwhile leaves it for the launch after.
-    state = BackgroundState(running: left.filter { $0.pid != nil })
+    // shortcut: that launch takes it for this boot's and starts it again after a restart, keep
+    // the session it was left in with each entry if that's ever seen.
+    state = BackgroundState(
+      running: state.running.filter { $0.pid != nil || live.contains($0.key) },
+      boot: BackgroundState.bootSession)
     state.save(to: BackgroundState.url)
     for command in commands
     where command.command.mode == "background" && isOn(command) && launches(command)
+      && !live.contains(command.settingsKey)
       && !left.contains(where: { $0.key == command.settingsKey })
     {
       // Without the line it shows when started by hand, as Coffee's start on launch has none.
@@ -160,9 +170,10 @@ final class BackgroundCommands {
         $0.settingsKey == entry.key && $0.command.mode == "background"
       }
       let own = command.flatMap { preferences[$0.manifest.name] } ?? [:]
-      let starts = command.map(isOn) == true && entry.resumes(at: .now)
-      // Stopped and cleaned up as Ripcord quit: only one not started again is cleaned up after
-      // once more, its time having run out with nothing there to end it.
+      let starts = !restarted && command.map(isOn) == true && entry.resumes(at: .now)
+      // Stopped and cleaned up as Ripcord quit: only one whose time ran out is cleaned up after
+      // once more, with nothing there to end it. Not after a restart, where a second cleanup
+      // would take another app's hold on what it sets, as on the Mac's sleep.
       if entry.pid == nil, let command, starts {
         start(command, arguments: entry.arguments, preferences: own, resumed: entry)
         continue
@@ -172,7 +183,7 @@ final class BackgroundCommands {
         if let pid = entry.pid, let startedAt = entry.startedAt {
           Self.end(pid, startedAt: startedAt)
         }
-        if let command {
+        if let command, !(restarted && entry.pid == nil) {
           ExtensionRunner.cleanup(
             command, arguments: entry.arguments, preferences: own, path: ScriptRunner.loginPath)
         }
