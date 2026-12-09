@@ -338,6 +338,22 @@ import os
     #expect(state.running[0].resumes(at: .distantFuture))
   }
 
+  @Test func whatRanBeforeTheMacRestartedIsToldByTheFilesTime() throws {
+    let url = FileManager.default.temporaryDirectory.appending(
+      path: "\(UUID().uuidString)/Ripcord/background.json")
+    defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+    // No file: nothing to tell.
+    #expect(!BackgroundState.precedesBoot(at: url, bootedAt: .distantFuture))
+    BackgroundState().setting(.init(key: "extension:coffee/caffeinate", arguments: [:]))
+      .save(to: url)
+    #expect(BackgroundState.precedesBoot(at: url, bootedAt: .distantFuture))
+    #expect(!BackgroundState.precedesBoot(at: url, bootedAt: .distantPast))
+    #expect(!BackgroundState.precedesBoot(at: url, bootedAt: nil))
+    // Written just now, on a Mac that started before: the kernel's time reads, and is past.
+    #expect(!BackgroundState.precedesBoot(at: url))
+    #expect(try #require(BackgroundState.bootTime) < .now)
+  }
+
   private func manifest(_ json: String) throws -> ExtensionManifest {
     try JSONDecoder().decode(ExtensionManifest.self, from: Data(json.utf8))
   }

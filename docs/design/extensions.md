@@ -370,7 +370,9 @@ root search and the menu bar, and must never leave the Mac in the state they set
   and `"resume": {"endsAt": "2026-12-03T10:00:00Z"}` in the request, the end as an absolute time
   for the process to take what is left from. A command that gave no end has `"resume": {}`. One
   whose end has passed isn't started; nor is one turned off or uninstalled meanwhile. Stopped by
-  its Stop action, or ended by itself, a command is not started again.
+  its Stop action, or ended by itself, a command is not started again. Nor is any once the Mac
+  has restarted since (the file is older than `kern.boottime`), as Raycast's Coffee is off after
+  a restart: each is cleaned up after, and one set to start at launch starts afresh.
 - **What's on is in every request.** Any request to a command of the extension, in any mode
   and to a `cleanup`, has `running` while one of its background commands is on: an object by
   command name, each with the `arguments` it was started with and the `endsAt` its status last
@@ -597,7 +599,8 @@ extensions working.
 - A background command talks to Ripcord only through the lines it writes: no events on stdin, and
   no `ripcord status`, `storage`, `hud` or `notify` calls.
 - Quitting Ripcord stops background commands and starts them again at the next launch, where the
-  built-in Coffee ended for good on Quit and came back only after a crash.
+  built-in Coffee ended for good on Quit and came back only after a crash. A restart of the Mac
+  ends them for good (#434).
 - What changed for users as Coffee, Sleep Timer and Lid Awake became extensions (#391):
   - A time typed after the name in the root search ("caffeinate 1h 30m", "sleep timer 30m", "lid
     awake 2h") no longer makes a row: the time goes in the command's argument field.

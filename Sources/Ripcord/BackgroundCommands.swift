@@ -26,6 +26,8 @@ final class BackgroundCommands {
   /// A command started again while it runs: what starts it once the one before has ended and
   /// cleaned up, as a cleanup after the new start would undo it.
   private var next: [String: () -> Void] = [:]
+  /// Read before anything here writes the file: the Mac restarted since the last Ripcord ran.
+  private let restarted = BackgroundState.precedesBoot(at: BackgroundState.url)
   private var state = BackgroundState.load(from: BackgroundState.url)
   private var timer: Timer?
   private var isQuitting = false
@@ -135,7 +137,8 @@ final class BackgroundCommands {
   /// At launch: what the last Ripcord left running. One whose process it didn't stop, as after
   /// a crash, is stopped now and cleaned up after; then each starts again with the arguments it
   /// had, but one whose time ran out meanwhile, or that's turned off, which is cleaned up after
-  /// instead, or gone. Then a command that starts at launch (`launches`) does, unless it was
+  /// instead, or gone. None starts again once the Mac has restarted since, and each is cleaned
+  /// up after. Then a command that starts at launch (`launches`) does, unless it was
   /// started again already, after any cleanup of its own.
   func resume(
     _ commands: [ExtensionCommand], isOn: (ExtensionCommand) -> Bool,
@@ -160,7 +163,7 @@ final class BackgroundCommands {
         $0.settingsKey == entry.key && $0.command.mode == "background"
       }
       let own = command.flatMap { preferences[$0.manifest.name] } ?? [:]
-      let starts = command.map(isOn) == true && entry.resumes(at: .now)
+      let starts = !restarted && command.map(isOn) == true && entry.resumes(at: .now)
       // Stopped and cleaned up as Ripcord quit: only one not started again is cleaned up after
       // once more, its time having run out with nothing there to end it.
       if entry.pid == nil, let command, starts {

@@ -200,6 +200,23 @@ public struct BackgroundState: Codable, Equatable, Sendable {
     try? data.write(to: url, options: .atomic)
   }
 
+  /// Whether the file was last written before the Mac started (`bootedAt`): what ran then isn't
+  /// started again after a restart, as Raycast's Coffee isn't. Not so when either time is unknown.
+  public static func precedesBoot(at url: URL, bootedAt: Date? = bootTime) -> Bool {
+    let saved = try? url.resourceValues(forKeys: [.contentModificationDateKey])
+      .contentModificationDate
+    guard let saved, let bootedAt else { return false }
+    return saved < bootedAt
+  }
+
+  /// When the Mac started: the kernel's own time, as uptime stops counting while it sleeps.
+  public static var bootTime: Date? {
+    var time = timeval()
+    var size = MemoryLayout<timeval>.stride
+    guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0 else { return nil }
+    return Date(timeIntervalSince1970: Double(time.tv_sec) + Double(time.tv_usec) / 1_000_000)
+  }
+
   /// With `entry` in the place of the one for its command, or added.
   public func setting(_ entry: Entry) -> BackgroundState {
     BackgroundState(running: running.filter { $0.key != entry.key } + [entry])
