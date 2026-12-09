@@ -149,6 +149,8 @@ final class BackgroundCommands {
     let left = state.running.filter { !live.contains($0.key) }
     // One whose process may still run stays in the file until it's stopped and cleaned up
     // after: a Ripcord that dies meanwhile leaves it for the launch after.
+    // shortcut: that launch takes it for this boot's and starts it again after a restart, keep
+    // the session it was left in with each entry if that's ever seen.
     state = BackgroundState(
       running: state.running.filter { $0.pid != nil || live.contains($0.key) },
       boot: BackgroundState.bootSession)
