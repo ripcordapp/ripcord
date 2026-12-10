@@ -45,6 +45,7 @@ struct ResultList: NSViewRepresentable {
     // A margin, so a row scrolled to stops above the floating footer, not under it.
     scroll.contentInsets = NSEdgeInsets(
       top: 0, left: 0, bottom: LauncherController.footerHeight, right: 0)
+    scroll.bottomFade = LauncherController.footerHeight + 16
     return scroll
   }
 

@@ -73,10 +73,16 @@ final class ThinScrollView: NSScrollView {
   private let thumb = Thumb()
   private var shownOrigin = NSPoint.zero
   private var hide: Task<Void, Never>?
+  /// How far up from the bottom rows fade out, as Raycast's do under its footer; at the top
+  /// they fade once scrolled. A mask rather than a color over them: the panel is glass.
+  var bottomFade: CGFloat = 0
+  private let edgeFade = CAGradientLayer()
 
   override init(frame: NSRect) {
     super.init(frame: frame)
     hasVerticalScroller = false
+    wantsLayer = true
+    edgeFade.colors = [CGColor.clear, CGColor.black, CGColor.black, CGColor.clear]
     thumb.wantsLayer = true
     thumb.layer?.opacity = 0
     addSubview(thumb)
@@ -84,8 +90,31 @@ final class ThinScrollView: NSScrollView {
 
   required init?(coder: NSCoder) { nil }
 
+  override func layout() {
+    super.layout()
+    updateEdgeFade()
+  }
+
+  private func updateEdgeFade() {
+    guard bottomFade > 0, bounds.height > 0 else { return }
+    if layer?.mask !== edgeFade { layer?.mask = edgeFade }
+    // Nothing at the top of the list, so the first row isn't dimmed at rest.
+    let top = min(max(contentView.bounds.origin.y + contentInsets.top, 0), 24)
+    CATransaction.begin()
+    // Follows the scroll, not after it.
+    CATransaction.setDisableActions(true)
+    edgeFade.frame = bounds
+    // Down from the top, as the flipped view's layer runs.
+    edgeFade.startPoint = CGPoint(x: 0.5, y: 0)
+    edgeFade.endPoint = CGPoint(x: 0.5, y: 1)
+    edgeFade.locations = [0, top / bounds.height, 1 - bottomFade / bounds.height, 1]
+      .map { NSNumber(value: $0) }
+    CATransaction.commit()
+  }
+
   override func reflectScrolledClipView(_ clipView: NSClipView) {
     super.reflectScrolledClipView(clipView)
+    updateEdgeFade()
     guard clipView.bounds.origin != shownOrigin else { return }
     shownOrigin = clipView.bounds.origin
     // ScrollThumb's numbers.

@@ -71,6 +71,8 @@ enum Metrics {
   static let emptyMessageFontSize: CGFloat = 13
   /// A message over the footer, as after a failed paste.
   static let toastFontSize: CGFloat = 13
+  /// The footer's buttons, as tall as Raycast's, measured.
+  static let footerControlHeight: CGFloat = 36
   /// The footer's action names.
   static let footerFontSize: CGFloat = 12
   /// A key in a keycap.

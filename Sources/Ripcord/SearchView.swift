@@ -2619,7 +2619,7 @@ private struct Footer: View {
           Text(extensionCommand.title).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: Metrics.footerControlHeight)
         .glassEffect(.regular, in: Capsule())
       } else if let command {
         // Names the command the panel is in, as Raycast's footer does.
@@ -2636,7 +2636,7 @@ private struct Footer: View {
           .lineLimit(1)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: Metrics.footerControlHeight)
         .glassEffect(.regular, in: Capsule())
       } else {
         HoverButton {
@@ -2646,7 +2646,7 @@ private struct Footer: View {
           Glyph("equal", pointSize: 15)
             .foregroundStyle(.secondary)
             .scaleEffect(x: -1)
-            .frame(width: 32, height: 32)
+            .frame(width: Metrics.footerControlHeight, height: Metrics.footerControlHeight)
         }
         .glassEffect(.regular.interactive(), in: Circle())
         .accessibilityLabel("Ripcord menu")
@@ -2669,7 +2669,7 @@ private struct Footer: View {
               }
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: Metrics.footerControlHeight - 6)
           }
         } else if let selected {
           HoverButton {
@@ -2682,7 +2682,7 @@ private struct Footer: View {
               Keycap("↵")
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: Metrics.footerControlHeight - 6)
           }
         }
         if !mode.isForm {
@@ -2690,7 +2690,7 @@ private struct Footer: View {
         }
       }
       .padding(.horizontal, 3)
-      .frame(height: 32)
+      .frame(height: Metrics.footerControlHeight)
       .glassEffect(.regular, in: Capsule())
     }
     .font(.system(size: Metrics.footerFontSize))
@@ -2711,7 +2711,7 @@ private struct Footer: View {
         }
       }
       .padding(.horizontal, 10)
-      .frame(height: 26)
+      .frame(height: Metrics.footerControlHeight - 6)
     }
   }
 }
