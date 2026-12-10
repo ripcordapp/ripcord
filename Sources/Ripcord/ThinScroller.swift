@@ -5,28 +5,49 @@ extension View {
   /// The scroll bar Ripcord uses everywhere: a thin thumb shown while scrolling, as Raycast
   /// draws its own. The system's is hidden, since with scroll bars set to always show it's the
   /// thick one in its own gutter whatever the view asks for.
-  func thinScroller() -> some View { modifier(ThinScroller()) }
+  /// `bottomFade`: how far up from the bottom what scrolls fades out, as ThinScrollView's does.
+  func thinScroller(bottomFade: CGFloat = 0) -> some View {
+    modifier(ThinScroller(bottomFade: bottomFade))
+  }
 }
 
 private struct ThinScroller: ViewModifier {
+  let bottomFade: CGFloat
   @State private var geometry: ScrollGeometry?
   @State private var isScrolling = false
   @State private var hide: Task<Void, Never>?
 
   func body(content: Content) -> some View {
-    content
-      // .never, not .hidden: .hidden still draws the system's when it's set to always show.
-      .scrollIndicators(.never)
-      // Shown as the offset moves rather than on scroll phases, which a List never reports.
-      .onScrollGeometryChange(for: ScrollGeometry.self) {
-        $0
-      } action: { old, new in
-        geometry = new
-        if old.contentOffset != new.contentOffset { showForAMoment() }
+    Group {
+      // Only where asked for: a mask draws what's under it off screen first.
+      if bottomFade > 0 {
+        content.mask {
+          // Nothing at the top of the list, so the first row isn't dimmed at rest.
+          let offset = geometry.map { $0.contentOffset.y + $0.contentInsets.top } ?? 0
+          VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+              .frame(height: min(max(offset, 0), 24))
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+              .frame(height: bottomFade)
+          }
+        }
+      } else {
+        content
       }
-      .overlay(alignment: .topTrailing) {
-        ScrollThumb(geometry: geometry).opacity(isScrolling ? 1 : 0)
-      }
+    }
+    // .never, not .hidden: .hidden still draws the system's when it's set to always show.
+    .scrollIndicators(.never)
+    // Shown as the offset moves rather than on scroll phases, which a List never reports.
+    .onScrollGeometryChange(for: ScrollGeometry.self) {
+      $0
+    } action: { old, new in
+      geometry = new
+      if old.contentOffset != new.contentOffset { showForAMoment() }
+    }
+    .overlay(alignment: .topTrailing) {
+      ScrollThumb(geometry: geometry).opacity(isScrolling ? 1 : 0)
+    }
   }
 
   private func showForAMoment() {

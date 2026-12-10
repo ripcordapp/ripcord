@@ -2187,7 +2187,7 @@ private struct ScriptOutputView: View {
       .padding(.top, 12)
       .padding(.bottom, LauncherController.footerHeight + 12)
     }
-    .thinScroller()
+    .thinScroller(bottomFade: LauncherController.footerFade)
   }
 }
 
@@ -2253,7 +2253,7 @@ private struct StoreDetailView: View {
         .padding(.top, 14)
         .padding(.bottom, LauncherController.footerHeight + 12)
       }
-      .thinScroller()
+      .thinScroller(bottomFade: LauncherController.footerFade)
       VStack(alignment: .leading, spacing: 14) {
         section("Permissions") {
           if entry.permissions.isEmpty {
@@ -2334,9 +2334,11 @@ private struct EmojiGrid: View {
         // Built afresh when the settings change; see LauncherModel.settingsVersion.
         .id(model.settingsVersion)
         .padding(.horizontal, 12)
-        .padding(.bottom, LauncherController.footerHeight + 8)
+        .padding(.bottom, 8)
       }
-      .thinScroller()
+      // A margin, so a tile scrolled to stops above the floating footer, not under it.
+      .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
+      .thinScroller(bottomFade: LauncherController.footerFade)
       .onChange(of: model.selection) {
         if let id = model.selected?.id { proxy.scrollTo(id) }
       }
@@ -2527,7 +2529,7 @@ private struct Information<Rows: View>: View {
       // Clear of the floating footer.
       .padding(.bottom, LauncherController.footerHeight)
     }
-    .thinScroller()
+    .thinScroller(bottomFade: LauncherController.footerFade)
   }
 }
 
