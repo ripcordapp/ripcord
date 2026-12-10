@@ -448,7 +448,9 @@ final class LauncherController: NSObject, NSWindowDelegate {
   static let size = NSSize(width: 750, height: 474)
   static let fieldHeight: CGFloat = 56
   static let rowHeight: CGFloat = 38
-  static let footerHeight: CGFloat = 48
+  static let footerHeight: CGFloat = 52
+  /// How far up from the panel's bottom what scrolls under the footer fades out.
+  static let footerFade = footerHeight + 16
   private static let positionKey = "panelTopLeft"
 
   var quicklinks: [Quicklink] = [] {

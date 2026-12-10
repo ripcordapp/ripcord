@@ -137,3 +137,20 @@ public func rowWidths(
     return width
   }
 }
+
+/// How opaque a list's row is drawn, so rows fade as they leave rather than end at a cut, as
+/// Raycast's do: at the top until half of the row is past the edge, and at the bottom from where
+/// its end goes under what covers the list's last `covered` points (the floating footer) until
+/// it reaches the list's own end. Gone before an edge cuts into what the row shows, and sooner
+/// than by how much of it is hidden: text blended into the glass stays as dark until the row is
+/// well under three quarters opaque. A row in full view stays as it is. Both ranges run down one
+/// axis.
+public func rowOpacity(
+  row: ClosedRange<CGFloat>, visible: ClosedRange<CGFloat>, covered: CGFloat
+) -> CGFloat {
+  let height = row.upperBound - row.lowerBound
+  guard height > 0 else { return 1 }
+  let above = (visible.lowerBound - row.lowerBound) / (height / 2)
+  let below = covered > 0 ? (row.upperBound - (visible.upperBound - covered)) / covered : 0
+  return 1 - min(max(above, below, 0), 1)
+}

@@ -2185,9 +2185,10 @@ private struct ScriptOutputView: View {
       }
       .padding(.horizontal, 20)
       .padding(.top, 12)
-      .padding(.bottom, LauncherController.footerHeight + 12)
+      // Clear of the footer and of the fade over it, so the last line rests in full.
+      .padding(.bottom, LauncherController.footerFade)
     }
-    .thinScroller()
+    .thinScroller(bottomFade: LauncherController.footerFade)
   }
 }
 
@@ -2251,9 +2252,10 @@ private struct StoreDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 14)
-        .padding(.bottom, LauncherController.footerHeight + 12)
+        // Clear of the footer and of the fade over it, so the last line rests in full.
+        .padding(.bottom, LauncherController.footerFade)
       }
-      .thinScroller()
+      .thinScroller(bottomFade: LauncherController.footerFade)
       VStack(alignment: .leading, spacing: 14) {
         section("Permissions") {
           if entry.permissions.isEmpty {
@@ -2301,6 +2303,39 @@ private struct StoreDetailView: View {
   }
 }
 
+/// EmojiGrid's scroll view, for placing what it scrolls: the system's own `.scrollView` space
+/// leaves the margin under the footer out of its bounds.
+private let emojiGridSpace = "emojiGrid"
+
+/// In EmojiGrid: faded at its edges one by one, as the result list fades its rows, so a selected
+/// tile at the top's edge stays in full. Faded out, it's out of the pointer's reach too: SwiftUI
+/// still hands a click to what it draws at no opacity.
+private struct FadesInEmojiGrid: ViewModifier {
+  @State private var isFadedOut = false
+
+  func body(content: Content) -> some View {
+    let covered = LauncherController.footerHeight
+    content
+      .visualEffect { content, proxy in content.opacity(Self.opacity(proxy, covered: covered)) }
+      .onGeometryChange(for: Bool.self) {
+        Self.opacity($0, covered: covered) == 0
+      } action: {
+        isFadedOut = $0
+      }
+      .allowsHitTesting(!isFadedOut)
+  }
+
+  nonisolated private static func opacity(_ proxy: GeometryProxy, covered: CGFloat) -> CGFloat {
+    let frame = proxy.frame(in: .named(emojiGridSpace))
+    let height = proxy.bounds(of: .named(emojiGridSpace))?.height ?? .infinity
+    return rowOpacity(row: frame.minY...frame.maxY, visible: 0...height, covered: covered)
+  }
+}
+
+extension View {
+  fileprivate func fadesInEmojiGrid() -> some View { modifier(FadesInEmojiGrid()) }
+}
+
 /// Search Emoji & Symbols' grid, as Raycast lays it out: each section's name and count over
 /// rows of rounded tiles.
 private struct EmojiGrid: View {
@@ -2322,11 +2357,13 @@ private struct EmojiGrid: View {
             .font(.system(size: Metrics.sectionFontSize, weight: .medium))
             .padding(.horizontal, 4)
             .padding(.top, 6)
+            .fadesInEmojiGrid()
             LazyVGrid(columns: columns, spacing: 8) {
               ForEach(section.results) { result in
                 tile(result, isSelected: result.id == selectedID)
                   .id(result.id)
                   .onTapGesture { onCommand(.activate(result.id)) }
+                  .fadesInEmojiGrid()
               }
             }
           }
@@ -2334,9 +2371,12 @@ private struct EmojiGrid: View {
         // Built afresh when the settings change; see LauncherModel.settingsVersion.
         .id(model.settingsVersion)
         .padding(.horizontal, 12)
-        .padding(.bottom, LauncherController.footerHeight + 8)
+        .padding(.bottom, 8)
       }
+      // A margin, so a tile scrolled to stops above the floating footer, not under it.
+      .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
       .thinScroller()
+      .coordinateSpace(.named(emojiGridSpace))
       .onChange(of: model.selection) {
         if let id = model.selected?.id { proxy.scrollTo(id) }
       }
@@ -2524,10 +2564,10 @@ private struct Information<Rows: View>: View {
       .font(.system(size: Metrics.infoFontSize))
       .padding(.horizontal, 8)
       .padding(.top, 10)
-      // Clear of the floating footer.
-      .padding(.bottom, LauncherController.footerHeight)
+      // Clear of the floating footer and of the fade over it, so the last row rests in full.
+      .padding(.bottom, LauncherController.footerFade)
     }
-    .thinScroller()
+    .thinScroller(bottomFade: LauncherController.footerFade)
   }
 }
 
@@ -2619,7 +2659,7 @@ private struct Footer: View {
           Text(extensionCommand.title).foregroundStyle(.secondary).lineLimit(1)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: Metrics.footerControlHeight)
         .glassEffect(.regular, in: Capsule())
       } else if let command {
         // Names the command the panel is in, as Raycast's footer does.
@@ -2636,7 +2676,7 @@ private struct Footer: View {
           .lineLimit(1)
         }
         .padding(.horizontal, 10)
-        .frame(height: 32)
+        .frame(height: Metrics.footerControlHeight)
         .glassEffect(.regular, in: Capsule())
       } else {
         HoverButton {
@@ -2646,7 +2686,7 @@ private struct Footer: View {
           Glyph("equal", pointSize: 15)
             .foregroundStyle(.secondary)
             .scaleEffect(x: -1)
-            .frame(width: 32, height: 32)
+            .frame(width: Metrics.footerControlHeight, height: Metrics.footerControlHeight)
         }
         .glassEffect(.regular.interactive(), in: Circle())
         .accessibilityLabel("Ripcord menu")
@@ -2669,7 +2709,7 @@ private struct Footer: View {
               }
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: Metrics.footerControlHeight - 6)
           }
         } else if let selected {
           HoverButton {
@@ -2682,7 +2722,7 @@ private struct Footer: View {
               Keycap("↵")
             }
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: Metrics.footerControlHeight - 6)
           }
         }
         if !mode.isForm {
@@ -2690,7 +2730,7 @@ private struct Footer: View {
         }
       }
       .padding(.horizontal, 3)
-      .frame(height: 32)
+      .frame(height: Metrics.footerControlHeight)
       .glassEffect(.regular, in: Capsule())
     }
     .font(.system(size: Metrics.footerFontSize))
@@ -2711,7 +2751,7 @@ private struct Footer: View {
         }
       }
       .padding(.horizontal, 10)
-      .frame(height: 26)
+      .frame(height: Metrics.footerControlHeight - 6)
     }
   }
 }

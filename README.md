@@ -158,6 +158,9 @@ Things Ripcord leaves as they are rather than work around with something macOS d
 - System Actions: there's no Dismiss Notifications, as Raycast has. macOS offers no way for an app
   to clear Notification Center; the only route is pressing its buttons through Accessibility, which
   breaks as macOS changes them ([#30](https://github.com/ripcordapp/ripcord/issues/30)).
+- The panel: rows fade out under the footer but aren't blurred, as Raycast's are. macOS has no
+  public blur of that kind for a plain scroll view, only a private filter
+  ([#437](https://github.com/ripcordapp/ripcord/issues/437)).
 
 ## License
 
