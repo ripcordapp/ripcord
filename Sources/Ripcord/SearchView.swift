@@ -2185,7 +2185,8 @@ private struct ScriptOutputView: View {
       }
       .padding(.horizontal, 20)
       .padding(.top, 12)
-      .padding(.bottom, LauncherController.footerHeight + 12)
+      // Clear of the footer and of the fade over it, so the last line rests in full.
+      .padding(.bottom, LauncherController.footerFade)
     }
     .thinScroller(bottomFade: LauncherController.footerFade)
   }
@@ -2251,7 +2252,8 @@ private struct StoreDetailView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 14)
-        .padding(.bottom, LauncherController.footerHeight + 12)
+        // Clear of the footer and of the fade over it, so the last line rests in full.
+        .padding(.bottom, LauncherController.footerFade)
       }
       .thinScroller(bottomFade: LauncherController.footerFade)
       VStack(alignment: .leading, spacing: 14) {
@@ -2546,8 +2548,8 @@ private struct Information<Rows: View>: View {
       .font(.system(size: Metrics.infoFontSize))
       .padding(.horizontal, 8)
       .padding(.top, 10)
-      // Clear of the floating footer.
-      .padding(.bottom, LauncherController.footerHeight)
+      // Clear of the floating footer and of the fade over it, so the last row rests in full.
+      .padding(.bottom, LauncherController.footerFade)
     }
     .thinScroller(bottomFade: LauncherController.footerFade)
   }
