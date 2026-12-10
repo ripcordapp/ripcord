@@ -45,7 +45,7 @@ struct ResultList: NSViewRepresentable {
     // A margin, so a row scrolled to stops above the floating footer, not under it.
     scroll.contentInsets = NSEdgeInsets(
       top: 0, left: 0, bottom: LauncherController.footerHeight, right: 0)
-    scroll.bottomFade = LauncherController.footerFade
+    scroll.onScroll = { [weak table] in table?.fadeRowsAtEdges() }
     return scroll
   }
 
@@ -76,6 +76,7 @@ struct ResultList: NSViewRepresentable {
     case .top: table.jump(to: 0)
     case .reveal(let row): table.reveal(row: row)
     }
+    table.fadeRowsAtEdges()
   }
 
   enum Row {
@@ -98,6 +99,11 @@ struct ResultList: NSViewRepresentable {
     }
 
     func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+
+    /// A row made as the list scrolls or is drawn again comes in already faded.
+    func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {
+      tableView.fade(rowView, at: row)
+    }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
       switch rows[row] {
@@ -144,6 +150,26 @@ extension NSTableView {
     } else if wanted.maxY > clip.minY + shown {
       jump(to: wanted.maxY - shown)
     }
+  }
+
+  /// Rows fade as they leave at the top and go under the floating footer, as Raycast's do. Each
+  /// by its own opacity rather than one mask over the list: a mask draws the rows off screen
+  /// first, where their text no longer blends into the glass and comes out lighter.
+  fileprivate func fadeRowsAtEdges() {
+    enumerateAvailableRowViews { rowView, row in fade(rowView, at: row) }
+  }
+
+  fileprivate func fade(_ rowView: NSTableRowView, at row: Int) {
+    guard let scroll = enclosingScrollView else { return }
+    let clip = scroll.contentView.bounds
+    let frame = rect(ofRow: row)
+    // Each of the row's views by that opacity, not the row drawn off screen and then faded:
+    // there too its text stops blending into the glass, and turns lighter as the fade starts.
+    rowView.wantsLayer = true
+    rowView.layer?.allowsGroupOpacity = false
+    rowView.alphaValue = rowOpacity(
+      row: frame.minY...frame.maxY, visible: clip.minY...clip.maxY,
+      covered: scroll.contentInsets.bottom)
   }
 
   /// Scrolls at once: scrollRowToVisible and scroll(_:) animate, which SwiftUI's scrollTo

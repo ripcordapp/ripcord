@@ -2301,6 +2301,23 @@ private struct StoreDetailView: View {
   }
 }
 
+/// EmojiGrid's scroll view, for placing what it scrolls.
+private let emojiGridSpace = "emojiGrid"
+
+extension View {
+  /// In EmojiGrid: faded at its edges one by one, as the result list fades its rows, so a
+  /// selected tile at the top's edge stays in full.
+  fileprivate func fadesInEmojiGrid() -> some View {
+    let covered = LauncherController.footerHeight
+    return visualEffect { content, proxy in
+      let frame = proxy.frame(in: .named(emojiGridSpace))
+      let height = proxy.bounds(of: .named(emojiGridSpace))?.height ?? .infinity
+      return content.opacity(
+        rowOpacity(row: frame.minY...frame.maxY, visible: 0...height, covered: covered))
+    }
+  }
+}
+
 /// Search Emoji & Symbols' grid, as Raycast lays it out: each section's name and count over
 /// rows of rounded tiles.
 private struct EmojiGrid: View {
@@ -2322,11 +2339,13 @@ private struct EmojiGrid: View {
             .font(.system(size: Metrics.sectionFontSize, weight: .medium))
             .padding(.horizontal, 4)
             .padding(.top, 6)
+            .fadesInEmojiGrid()
             LazyVGrid(columns: columns, spacing: 8) {
               ForEach(section.results) { result in
                 tile(result, isSelected: result.id == selectedID)
                   .id(result.id)
                   .onTapGesture { onCommand(.activate(result.id)) }
+                  .fadesInEmojiGrid()
               }
             }
           }
@@ -2338,7 +2357,8 @@ private struct EmojiGrid: View {
       }
       // A margin, so a tile scrolled to stops above the floating footer, not under it.
       .contentMargins(.bottom, LauncherController.footerHeight, for: .scrollContent)
-      .thinScroller(bottomFade: LauncherController.footerFade)
+      .thinScroller()
+      .coordinateSpace(.named(emojiGridSpace))
       .onChange(of: model.selection) {
         if let id = model.selected?.id { proxy.scrollTo(id) }
       }

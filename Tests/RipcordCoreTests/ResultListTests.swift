@@ -244,4 +244,22 @@ struct RowWidthsTests {
         60, 30, room - 60 - 30 - 36,
       ])
   }
+
+  @Test func aRowFadesOnlyAsItLeavesTheList() {
+    // A list 400 tall whose last 52 are under the footer, and rows 38 tall.
+    func opacity(top: CGFloat) -> CGFloat {
+      rowOpacity(row: top...(top + 38), visible: 0...400, covered: 52)
+    }
+    // In full at the top's edge, where a row moved up to lands, and resting on the footer's.
+    #expect(opacity(top: 0) == 1)
+    #expect(opacity(top: 310) == 1)
+    // By how much is past the top.
+    #expect(opacity(top: -19) == 0.5)
+    #expect(opacity(top: -38) == 0)
+    // Under the footer, fainter the further in, and gone once out of sight.
+    #expect(opacity(top: 329) < 1)
+    #expect(opacity(top: 348) < opacity(top: 329))
+    #expect(opacity(top: 348) > 0)
+    #expect(opacity(top: 400) == 0)
+  }
 }
