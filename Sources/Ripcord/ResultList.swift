@@ -93,7 +93,9 @@ struct ResultList: NSViewRepresentable {
 
     @objc func click(_ table: NSTableView) {
       guard rows.indices.contains(table.clickedRow),
-        case .result(let result) = rows[table.clickedRow]
+        case .result(let result) = rows[table.clickedRow],
+        // Faded out at an edge, it isn't there to click.
+        table.rowView(atRow: table.clickedRow, makeIfNecessary: false)?.alphaValue != 0
       else { return }
       onActivate(result.id)
     }

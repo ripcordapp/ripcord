@@ -2303,21 +2303,37 @@ private struct StoreDetailView: View {
   }
 }
 
-/// EmojiGrid's scroll view, for placing what it scrolls.
+/// EmojiGrid's scroll view, for placing what it scrolls: the system's own `.scrollView` space
+/// leaves the margin under the footer out of its bounds.
 private let emojiGridSpace = "emojiGrid"
 
-extension View {
-  /// In EmojiGrid: faded at its edges one by one, as the result list fades its rows, so a
-  /// selected tile at the top's edge stays in full.
-  fileprivate func fadesInEmojiGrid() -> some View {
+/// In EmojiGrid: faded at its edges one by one, as the result list fades its rows, so a selected
+/// tile at the top's edge stays in full. Faded out, it's out of the pointer's reach too: SwiftUI
+/// still hands a click to what it draws at no opacity.
+private struct FadesInEmojiGrid: ViewModifier {
+  @State private var isFadedOut = false
+
+  func body(content: Content) -> some View {
     let covered = LauncherController.footerHeight
-    return visualEffect { content, proxy in
-      let frame = proxy.frame(in: .named(emojiGridSpace))
-      let height = proxy.bounds(of: .named(emojiGridSpace))?.height ?? .infinity
-      return content.opacity(
-        rowOpacity(row: frame.minY...frame.maxY, visible: 0...height, covered: covered))
-    }
+    content
+      .visualEffect { content, proxy in content.opacity(Self.opacity(proxy, covered: covered)) }
+      .onGeometryChange(for: Bool.self) {
+        Self.opacity($0, covered: covered) == 0
+      } action: {
+        isFadedOut = $0
+      }
+      .allowsHitTesting(!isFadedOut)
   }
+
+  nonisolated private static func opacity(_ proxy: GeometryProxy, covered: CGFloat) -> CGFloat {
+    let frame = proxy.frame(in: .named(emojiGridSpace))
+    let height = proxy.bounds(of: .named(emojiGridSpace))?.height ?? .infinity
+    return rowOpacity(row: frame.minY...frame.maxY, visible: 0...height, covered: covered)
+  }
+}
+
+extension View {
+  fileprivate func fadesInEmojiGrid() -> some View { modifier(FadesInEmojiGrid()) }
 }
 
 /// Search Emoji & Symbols' grid, as Raycast lays it out: each section's name and count over
