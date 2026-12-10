@@ -948,13 +948,15 @@ final class LauncherController: NSObject, NSWindowDelegate {
     }
     // A recording left running would keep every hotkey unregistered.
     closeEditor(backToMenu: false)
+    // While the panel is still key: selected after it's hidden, an input method shows in the menu
+    // but isn't attached to the app the focus goes back to, and its keys fall through.
+    restoreInputSource()
     panel.orderOut(nil)
     // Out of sight, ahead of the next open, which would otherwise ask each app again.
     runningApps.reloadSoon()
     openedForQuestion = false
     model.menu = nil
     model.confirmation = nil
-    restoreInputSource()
     // A kept form keeps its icon list too, so closing it doesn't move the caret to Name.
     if keepingMode, model.mode != .root {
       leftOpen = (model.mode, .now)
