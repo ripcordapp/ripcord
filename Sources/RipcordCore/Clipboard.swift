@@ -278,6 +278,7 @@ public struct ClipboardHistory: Sendable {
   }
 
   /// Counts another copy of `id` and moves it to the top; a copied file's `name` renames it.
+  /// A pinned one stays where it is: Pinned keeps the order it was given.
   public mutating func touch(_ id: UUID, at date: Date = .now, name: String? = nil) throws {
     guard var item = item(id) else { return }
     item.name = name ?? item.name
@@ -285,7 +286,9 @@ public struct ClipboardHistory: Sendable {
     item.firstCopied = item.firstDate
     item.date = date
     item.timesCopied = item.copies + 1
-    items = [item] + items.filter { $0.id != id }
+    items =
+      item.isPinned
+      ? items.map { $0.id == id ? item : $0 } : [item] + items.filter { $0.id != id }
     try save()
   }
 
@@ -306,7 +309,8 @@ public struct ClipboardHistory: Sendable {
 
   /// Replaces the text entry `id`'s text, as Raycast's Edit does. Its formatting goes, as it no
   /// longer matches; where it sits, its pin and its counts stay. Unchanged text writes nothing.
-  /// An entry that already had the new text goes, its pin kept, so copying it finds only one.
+  /// An entry that already had the new text goes, its pin kept, so copying it finds only one;
+  /// the pin keeps its place in Pinned too, the edited entry taking the pinned one's.
   public mutating func setText(_ text: String, for id: UUID) throws {
     guard let item = item(id), case .text(let old) = item.content, old != text else { return }
     var edited = item
@@ -316,15 +320,37 @@ public struct ClipboardHistory: Sendable {
     let twins = items.filter { $0.id != id && $0.digest == edited.digest }
     edited.isPinned = item.isPinned || twins.contains(where: \.isPinned)
     let twinIDs = Set(twins.map(\.id))
-    items = items.compactMap { $0.id == id ? edited : twinIDs.contains($0.id) ? nil : $0 }
+    let slot = item.isPinned ? id : twins.first(where: \.isPinned)?.id ?? id
+    items = items.compactMap {
+      $0.id == slot ? edited : $0.id == id || twinIDs.contains($0.id) ? nil : $0
+    }
     try save()
     // After the save, so a failed one leaves history.json naming only files still there.
     ([item] + twins).forEach(removeFile)
   }
 
+  /// Pin Entry, or Unpin Entry when it's pinned. Pinned's order is the pinned items' order in
+  /// `items`: a new pin goes after the last one, as a pinned emoji does (the first stays where
+  /// it is), and an unpinned item back among the others by its date, newest first, as
+  /// `dropExpired` counts them.
   public mutating func togglePin(_ id: UUID) throws {
-    guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-    items[index].isPinned.toggle()
+    guard let old = items.firstIndex(where: { $0.id == id }) else { return }
+    var item = items[old]
+    item.isPinned.toggle()
+    let others = items.filter { $0.id != id }
+    let index =
+      item.isPinned
+      ? others.lastIndex(where: \.isPinned).map { $0 + 1 } ?? old
+      : others.firstIndex { !$0.isPinned && $0.date <= item.date } ?? others.count
+    items = Array(others[..<index]) + [item] + Array(others[index...])
+    try save()
+  }
+
+  /// Move Up or Down in Pinned: the pinned items `id` and `other` change places.
+  public mutating func swapPins(_ id: UUID, _ other: UUID) throws {
+    guard let first = item(id), let second = item(other), first.isPinned, second.isPinned
+    else { return }
+    items = items.map { $0.id == id ? second : $0.id == other ? first : $0 }
     try save()
   }
 

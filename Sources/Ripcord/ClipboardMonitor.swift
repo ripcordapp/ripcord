@@ -116,6 +116,7 @@ final class ClipboardMonitor {
   }
 
   func togglePin(_ id: UUID) { update { try $0.togglePin(id) } }
+  func swapPins(_ id: UUID, _ other: UUID) { update { try $0.swapPins(id, other) } }
   func setText(_ text: String, for id: UUID) { update { try $0.setText(text, for: id) } }
   func delete(_ id: UUID) { update { try $0.delete(id) } }
   func deleteAll() { update { try $0.deleteAll() } }

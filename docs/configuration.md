@@ -60,6 +60,8 @@ are kept by path, not copied, so one moved or deleted since can't be pasted. An 
 32 MB or a text over 1 MB isn't kept. Delete the folder to clear it. `disabledApps` lists the
 bundle IDs whose copies aren't recorded, `primaryAction` is `paste` or `copy` (what Return does),
 and `updateAfterAction` (on by default) moves an entry to the top once it's pasted or copied.
+A pinned entry stays where it is in Pinned: a new pin goes to the end, and Move Up in Pinned
+(⌥⌘↑) and Move Down in Pinned (⌥⌘↓) reorder them.
 A text copied with formatting keeps it, as an RTF or HTML file in `formats`; `preferPlainText` (on
 by default, as Raycast's Prefer pasting as plain text) leaves it out of a paste, while Copy to
 Clipboard puts it back either way. `showLinkPreviews` (on by default, as Raycast's Show visual

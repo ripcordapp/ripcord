@@ -274,6 +274,8 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
 
   public enum ClipAction: Equatable, Sendable {
     case paste, copy, togglePin, delete
+    /// Move Up or Down in Pinned: changes places with this pinned entry.
+    case movePin(swappingWith: UUID)
     /// Pastes as Prefer Pasting as Plain Text doesn't: with the formatting when it's on.
     case pasteOtherFormat
     /// Pastes and brings the panel back where it was, as Raycast's Paste and Keep Window Open.
@@ -510,10 +512,11 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
   /// A Clipboard History entry's ⌘K, as Raycast's: its pastes and copy first, Open in Browser for
   /// a link, then Edit for text, Pin Entry and the deletes. "to App" is the app the paste lands
   /// in. Only text has formatting to keep or leave out, so only text gets the plain-text wording
-  /// and ⌃⌘↵.
+  /// and ⌃⌘↵. `pinnedAbove` and `pinnedBelow` are its neighbours in Pinned, for Move Up and Down
+  /// as Favorites has them.
   public static func clipMenu(
     id: UUID, isPinned: Bool, isText: Bool, link: URL?, settings: ClipboardSettings,
-    savesAsFile: Bool = false
+    savesAsFile: Bool = false, pinnedAbove: UUID? = nil, pinnedBelow: UUID? = nil
   ) -> [MenuAction] {
     let plain = isText && settings.preferPlainText
     let paste = MenuAction(
@@ -547,8 +550,18 @@ public struct SearchResult: Identifiable, Equatable, Sendable {
       + [
         MenuAction(
           title: isPinned ? "Unpin Entry" : "Pin Entry", symbol: isPinned ? "pin.slash" : "pin",
-          shortcut: "⌘.", action: .clip(id, .togglePin), startsSection: !isText)
-      ]
+          shortcut: "⌘.", action: .clip(id, .togglePin), startsSection: !isText),
+        pinnedAbove.map {
+          MenuAction(
+            title: "Move Up in Pinned", symbol: "chevron.up", shortcut: "⌥⌘↑",
+            action: .clip(id, .movePin(swappingWith: $0)))
+        },
+        pinnedBelow.map {
+          MenuAction(
+            title: "Move Down in Pinned", symbol: "chevron.down", shortcut: "⌥⌘↓",
+            action: .clip(id, .movePin(swappingWith: $0)))
+        },
+      ].compactMap { $0 }
       // Raycast's Save as…, for text: a snippet, a link's Quicklink, or a file; an image's file.
       + (isText
         ? [
@@ -1130,6 +1143,19 @@ public enum Search {
   ) -> [SearchSection] {
     let trimmed = query.trimmingCharacters(in: .whitespaces)
     let items = type.map { type in history.items.filter { type.matches($0.content) } }
+    // Only unfiltered: a filtered Pinned's neighbour on screen isn't the neighbour in the order.
+    let pins =
+      trimmed.isEmpty && type == nil ? history.items.filter(\.isPinned).map(\.id) : []
+    func menu(_ item: ClipItem, isText: Bool, link: URL? = nil, savesAsFile: Bool = false)
+      -> [MenuAction]
+    {
+      let index = pins.firstIndex(of: item.id)
+      return SearchResult.clipMenu(
+        id: item.id, isPinned: item.isPinned, isText: isText, link: link,
+        settings: history.settings, savesAsFile: savesAsFile,
+        pinnedAbove: index.flatMap { $0 > 0 ? pins[$0 - 1] : nil },
+        pinnedBelow: index.flatMap { $0 < pins.count - 1 ? pins[$0 + 1] : nil })
+    }
     let matches = (items ?? history.items).compactMap {
       item -> (item: ClipItem, result: SearchResult)? in
       let id = "clip:\(item.id)"
@@ -1146,11 +1172,11 @@ public enum Search {
           SearchResult(
             id: id, title: String(line.prefix(200)), subtitle: "", keyword: nil, kind: .text,
             action: action,
-            menu: SearchResult.clipMenu(
-              id: item.id, isPinned: item.isPinned, isText: true,
+            menu: menu(
+              item, isText: true,
               link: ClipType.isLink(text)
                 ? URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)) : nil,
-              settings: history.settings, savesAsFile: true), isPinned: item.isPinned)
+              savesAsFile: true), isPinned: item.isPinned)
         )
       case .image(_, let width, let height):
         // A copied file goes by its name, as Raycast lists it; a pasted image by its size.
@@ -1167,10 +1193,7 @@ public enum Search {
             id: id, title: title, subtitle: item.name == nil ? "\(width)×\(height)" : "",
             keyword: nil, kind: .image,
             action: action, thumbnail: history.imageURL(of: item),
-            menu: SearchResult.clipMenu(
-              id: item.id, isPinned: item.isPinned, isText: false, link: nil,
-              settings: history.settings, savesAsFile: true),
-            isPinned: item.isPinned)
+            menu: menu(item, isText: false, savesAsFile: true), isPinned: item.isPinned)
         )
       case .files(let paths):
         // By name, as Raycast lists a copied file, with the folder it's in beside it.
@@ -1188,10 +1211,7 @@ public enum Search {
           SearchResult(
             id: id, title: title, subtitle: folder ?? "", keyword: nil, kind: .file,
             action: action, thumbnail: paths.first.map { URL(fileURLWithPath: $0) },
-            menu: SearchResult.clipMenu(
-              id: item.id, isPinned: item.isPinned, isText: false, link: nil,
-              settings: history.settings),
-            isPinned: item.isPinned)
+            menu: menu(item, isText: false), isPinned: item.isPinned)
         )
       }
     }

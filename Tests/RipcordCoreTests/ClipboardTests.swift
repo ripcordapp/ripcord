@@ -293,6 +293,68 @@ private func temporaryDirectory() -> URL {
     #expect(item.firstDate == item.date)
   }
 
+  /// Pinned keeps the order it was given: copying a pinned item again counts it where it is.
+  @Test func aPinnedItemStaysInPlaceWhenCopiedAgain() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    for (index, text) in ["a", "b", "c"].enumerated() {
+      try history.add(.text(text), at: start.addingTimeInterval(Double(index)))
+    }
+    let ids = Dictionary(
+      uniqueKeysWithValues: history.items.map { item -> (String, UUID) in
+        guard case .text(let text) = item.content else { return ("", item.id) }
+        return (text, item.id)
+      })
+    let (a, b, c) = (try #require(ids["a"]), try #require(ids["b"]), try #require(ids["c"]))
+    // In the order pinned, each after the last.
+    try history.togglePin(b)
+    try history.togglePin(c)
+    try history.togglePin(a)
+    #expect(history.items.filter(\.isPinned).map(\.id) == [b, c, a])
+    let later = start.addingTimeInterval(100)
+    try history.add(.text("a"), at: later)
+    try history.touch(c, at: later)
+    #expect(history.items.filter(\.isPinned).map(\.id) == [b, c, a])
+    #expect(history.item(a)?.copies == 2 && history.item(a)?.date == later)
+    #expect(history.item(c)?.copies == 2)
+    // Move Up and Down change two pins' places; an unpinned item isn't moved.
+    try history.swapPins(a, c)
+    #expect(history.items.filter(\.isPinned).map(\.id) == [b, a, c])
+    try history.add(.text("d"), at: later)
+    let d = history.items[0].id
+    try history.swapPins(b, d)
+    #expect(history.items.filter(\.isPinned).map(\.id) == [b, a, c])
+    #expect(ClipboardHistory(directory: directory).items == history.items)
+  }
+
+  /// Unpinned, an item goes back where its date puts it, so the oldest still drop first.
+  @Test func anUnpinnedItemGoesBackByItsDate() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    let start = Date(timeIntervalSince1970: 1_000_000)
+    for (index, text) in ["old", "pin", "mid", "new"].enumerated() {
+      try history.add(.text(text), at: start.addingTimeInterval(Double(index)))
+    }
+    func texts() -> [String] {
+      history.items.filter { !$0.isPinned }.compactMap {
+        if case .text(let text) = $0.content { text } else { nil }
+      }
+    }
+    let old = try #require(history.items.last).id
+    let pin = history.items[2].id
+    try history.togglePin(old)
+    try history.togglePin(pin)
+    #expect(texts() == ["new", "mid"])
+    try history.togglePin(old)
+    #expect(texts() == ["new", "mid", "old"])
+    try history.togglePin(pin)
+    #expect(texts() == ["new", "mid", "pin", "old"])
+    #expect(history.items.map(\.id).last == old)
+  }
+
   @Test func survivesARelaunch() throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -315,6 +377,41 @@ private func temporaryDirectory() -> URL {
 }
 
 @Suite struct ClipboardSearchTests {
+  /// Move Up and Down in Pinned, as Favorites': next to Unpin Entry, not at the ends, and not
+  /// while the list is filtered.
+  @Test func pinnedEntriesMoveUpAndDown() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    for text in ["one", "two", "three"] { try history.add(.text(text)) }
+    let ids = history.items.reversed().map(\.id)
+    for id in ids { try history.togglePin(id) }
+    func moves(_ query: String = "", type: ClipType? = nil) -> [[SearchResult.Action]] {
+      (Search.clipboardSections(for: query, history: history, type: type).first?.results ?? [])
+        .map { row in
+          row.actions.filter { $0.title.hasPrefix("Move") }.map(\.action)
+        }
+    }
+    #expect(
+      moves() == [
+        [.clip(ids[0], .movePin(swappingWith: ids[1]))],
+        [
+          .clip(ids[1], .movePin(swappingWith: ids[0])),
+          .clip(ids[1], .movePin(swappingWith: ids[2])),
+        ],
+        [.clip(ids[2], .movePin(swappingWith: ids[1]))],
+      ])
+    let middle = try #require(
+      Search.clipboardSections(for: "", history: history).first?.results[1])
+    #expect(
+      middle.actions[5...7].map(\.title) == [
+        "Unpin Entry", "Move Up in Pinned", "Move Down in Pinned",
+      ])
+    #expect(middle.actions[6...7].map(\.shortcut) == ["⌥⌘↑", "⌥⌘↓"])
+    #expect(moves("t") == [[], []])
+    #expect(moves(type: .text) == [[], [], []])
+  }
+
   @Test func listsPinnedFirstThenRecent() throws {
     let directory = temporaryDirectory()
     defer { try? FileManager.default.removeItem(at: directory) }
@@ -413,6 +510,8 @@ private func temporaryDirectory() -> URL {
     let pinned = try #require(
       Search.clipboardSections(for: "", history: history).first?.results.first)
     #expect(pinned.actions[5].title == "Unpin Entry")
+    // The only pin has nowhere to move.
+    #expect(!pinned.actions.contains { $0.title.hasPrefix("Move") })
     // Off, the plain paste is the other one.
     history.settings.preferPlainText = false
     let formatted = try #require(
@@ -461,11 +560,13 @@ private func temporaryDirectory() -> URL {
     #expect(edited.date == before.date && edited.isPinned && edited.copies == before.copies)
     // Kept on disk.
     #expect(ClipboardHistory(directory: directory).items[1].content == .text("new"))
-    // Copied again, the old text is a new entry; the new one moves the edited entry up.
+    // Copied again, the old text is a new entry; the new one counts the edited entry, which
+    // stays where it is, as it's pinned.
     try history.add(.text("old"))
     #expect(history.items.count == 3)
     try history.add(.text("new"))
-    #expect(history.items.count == 3 && history.items[0].id == id)
+    #expect(history.items.count == 3 && history.items[2].id == id)
+    #expect(history.items[2].copies == before.copies + 1)
   }
 
   /// Edited to another entry's text, the two become one: the edited, pinned if either was.
@@ -484,6 +585,20 @@ private func temporaryDirectory() -> URL {
     #expect(!FileManager.default.fileExists(atPath: format.path))
     try history.add(.text("foo"))
     #expect(history.items.count == 1)
+  }
+
+  /// Merged into a pinned entry, the edited one takes its place in Pinned.
+  @Test func editOntoAPinnedEntrysTextKeepsItsPlaceInPinned() throws {
+    let directory = temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    var history = ClipboardHistory(directory: directory)
+    for text in ["one", "foo", "three", "bar"] { try history.add(.text(text)) }
+    let bar = history.items[0].id
+    let (three, foo, one) = (history.items[1].id, history.items[2].id, history.items[3].id)
+    for id in [one, foo, three] { try history.togglePin(id) }
+    try history.setText("foo", for: bar)
+    #expect(history.items.filter(\.isPinned).map(\.id) == [one, bar, three])
+    #expect(history.items.count == 3)
   }
 
   /// Unchanged text, or an entry that isn't text, is left as it is.
