@@ -151,8 +151,8 @@ enum Metrics {
   static let settingsURLFontSize: CGFloat = 12
   /// The banner when config.json can't be read.
   static let settingsBannerFontSize: CGFloat = 12
-  /// Ripcord's version under General.
-  static let settingsVersionFontSize: CGFloat = 12
+  /// Ripcord's name on About.
+  static let settingsAboutNameFontSize: CGFloat = 20
   /// A footnote in Settings, as under Permissions.
   static let settingsFootnoteFontSize: CGFloat = 11
   /// A hotkey recorder's warning.
