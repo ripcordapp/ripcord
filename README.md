@@ -99,8 +99,9 @@ Ripcord asks for it on the first paste (see [Permissions](./docs/permissions.md)
 
 Ripcord looks for a new release once a day and offers to install it, through
 [Sparkle](https://sparkle-project.org). Check for Updates is in the menu bar menu, the panel's ⌘K
-menu and the search; Settings › General turns the daily check off. 0.1.0 has no updater, so install
-the release after it by hand once. A copy installed with Nix is updated by Nix instead.
+menu, the search and Settings › General, which also turns the daily check off. 0.1.0 has no
+updater, so install the release after it by hand once. A copy installed with Nix is updated by Nix
+instead.
 
 ### With Nix
 
