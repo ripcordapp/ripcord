@@ -594,6 +594,8 @@ private enum SettingText {
   static let checkForUpdates = SettingsSearch.Item(
     title: "Check for Updates Automatically",
     detail: "Looks for a new version once a day, and offers to install it.")
+  static let checkForUpdatesNow = SettingsSearch.Item(
+    title: "Check for Updates", detail: "Looks for a new version now.")
   static let hotkey = SettingsSearch.Item(
     title: "Ripcord Hotkey",
     detail: "Shows the panel from any app. Click, then press the new keys; Esc cancels.")
@@ -740,13 +742,14 @@ private enum SettingText {
 }
 
 extension SettingsPage {
-  /// What the sidebar's search finds the page by. Check for Updates Automatically is left out
-  /// where its row is, in a copy Nix updates.
+  /// What the sidebar's search finds the page by. Check for Updates Automatically and Check
+  /// for Updates are left out where their rows are, in a copy Nix updates.
   func searchPage(updates: Bool) -> SettingsSearch.Page {
     let settings: [SettingsSearch.Item] =
       switch self {
       case .general:
-        [SettingText.launchAtLogin] + (updates ? [SettingText.checkForUpdates] : [])
+        [SettingText.launchAtLogin]
+          + (updates ? [SettingText.checkForUpdates, SettingText.checkForUpdatesNow] : [])
           + [
             SettingText.hotkey, SettingText.inputSource, SettingText.pinnedRows,
             SettingText.appearance,
@@ -1415,6 +1418,13 @@ private struct GeneralPage: View {
           Toggle("Check for Updates Automatically", isOn: Bindable(updater).checksAutomatically)
             .toggleStyle(.switch)
             .labelsHidden()
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.checkForUpdatesNow.title,
+          description: SettingText.checkForUpdatesNow.detail
+        ) {
+          Button("Check Now") { updater.checkForUpdates() }
         }
       }
       Divider()
