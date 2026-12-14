@@ -84,7 +84,7 @@ macOS 26 以降の Apple silicon の Mac で動きます。貼り付けとスニ
 
 ### アップデート
 
-1 日に 1 回新しいリリースを確かめ、あればインストールを勧めます（[Sparkle](https://sparkle-project.org) を使います）。Check for Updates はメニューバーのメニュー、パネルの ⌘K、検索から使えます。毎日の確認は Settings › General で止められます。0.1.0 にはアップデーターがないため、その次のリリースは一度だけ手で入れてください。Nix で入れたものは Nix で更新します。
+1 日に 1 回新しいリリースを確かめ、あればインストールを勧めます（[Sparkle](https://sparkle-project.org) を使います）。Check for Updates はメニューバーのメニュー、パネルの ⌘K、検索、Settings › About から使えます。毎日の確認も Settings › About で止められます。0.1.0 にはアップデーターがないため、その次のリリースは一度だけ手で入れてください。Nix で入れたものは Nix で更新します。
 
 ### Nix で入れる
 

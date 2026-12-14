@@ -481,6 +481,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 private enum SettingsPage: String, CaseIterable, Identifiable {
   case general = "General"
   case permissions = "Permissions"
+  case about = "About"
   case applications = "Applications"
   case fileSearch = "File Search"
   case quicklinks = "Quicklinks"
@@ -512,6 +513,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
     switch self {
     case .general: "slider.horizontal.3"
     case .permissions: "lock.shield.fill"
+    case .about: "info.circle"
     case .applications: "square.grid.2x2.fill"
     case .fileSearch: "doc.text.magnifyingglass"
     case .quicklinks: "link"
@@ -528,7 +530,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
 
   var color: Color {
     switch self {
-    case .general, .systemActions, .ripcord, .fileSearch: .gray
+    case .general, .about, .systemActions, .ripcord, .fileSearch: .gray
     case .permissions: .green
     case .applications, .snippets: .blue
     case .quicklinks: .purple
@@ -543,7 +545,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
   /// What the page's header says it's for.
   var summary: String {
     switch self {
-    case .general: ""
+    case .general, .about: ""
     case .permissions:
       "What Ripcord may do on your Mac, and which features need it. Each is asked for on first use too."
     case .applications:
@@ -579,7 +581,7 @@ private enum SettingsPage: String, CaseIterable, Identifiable {
       Set(SystemAction.allCases.map(\.settingsKey)).union(
         BuiltinCommand.allCases.filter { $0.settingsPage == self }.map(\.settingsKey))
     case .windowManagement: Set(WindowLayout.allCases.map(\.settingsKey))
-    case .general, .permissions, .applications: nil
+    case .general, .permissions, .about, .applications: nil
     }
   }
 }
@@ -595,7 +597,7 @@ private enum SettingText {
     title: "Check for Updates Automatically",
     detail: "Looks for a new version once a day, and offers to install it.")
   static let checkForUpdatesNow = SettingsSearch.Item(
-    title: "Check for Updates", detail: "Looks for a new version now.")
+    title: "Ripcord Updates", detail: "Checks for a new version now.")
   static let hotkey = SettingsSearch.Item(
     title: "Ripcord Hotkey",
     detail: "Shows the panel from any app. Click, then press the new keys; Esc cancels.")
@@ -742,19 +744,17 @@ private enum SettingText {
 }
 
 extension SettingsPage {
-  /// What the sidebar's search finds the page by. Check for Updates Automatically and Check
-  /// for Updates are left out where their rows are, in a copy Nix updates.
+  /// What the sidebar's search finds the page by. About's update rows are left out where
+  /// they are, in a copy Nix updates.
   func searchPage(updates: Bool) -> SettingsSearch.Page {
     let settings: [SettingsSearch.Item] =
       switch self {
       case .general:
-        [SettingText.launchAtLogin]
-          + (updates ? [SettingText.checkForUpdates, SettingText.checkForUpdatesNow] : [])
-          + [
-            SettingText.hotkey, SettingText.inputSource, SettingText.pinnedRows,
-            SettingText.appearance,
-            SettingText.backdrop, SettingText.configFile,
-          ]
+        [
+          SettingText.launchAtLogin, SettingText.hotkey, SettingText.inputSource,
+          SettingText.pinnedRows, SettingText.appearance, SettingText.backdrop,
+          SettingText.configFile,
+        ]
       case .quicklinks: [SettingText.passSelectedText, SettingText.quicklinkDeleteWarning]
       case .systemActions:
         [
@@ -784,6 +784,7 @@ extension SettingsPage {
           SettingText.overrideSystemSnippets, SettingText.injectionDelay, SettingText.responseTime,
           SettingText.completionSound, SettingText.disabledApps, SettingText.snippetDeleteWarning,
         ]
+      case .about: updates ? [SettingText.checkForUpdatesNow, SettingText.checkForUpdates] : []
       // Its rows are the permissions, read from where they're drawn.
       case .permissions: Permission.allCases.map { .init(title: $0.title, detail: $0.purpose) }
       default: []
@@ -842,6 +843,7 @@ struct SettingsView: View {
               PageHeader(page: .permissions)
               PermissionsCard()
             }
+          case .about: PageScroll(model: model) { AboutPage(model: model) }
           case .applications: ApplicationsPage(model: model)
           case .quicklinks:
             PageScroll(model: model) {
@@ -1079,8 +1081,11 @@ private struct Sidebar: View {
             } else {
               row(.page(.general))
               row(.page(.permissions))
+              row(.page(.about))
               heading("Built-in")
-              ForEach(SettingsPage.allCases.filter { $0 != .general && $0 != .permissions }) {
+              ForEach(
+                SettingsPage.allCases.filter { ![.general, .permissions, .about].contains($0) }
+              ) {
                 row(.page($0))
               }
               if !model.extensions.isEmpty {
@@ -1409,24 +1414,6 @@ private struct GeneralPage: View {
           .toggleStyle(.switch)
           .labelsHidden()
       }
-      // Not in a copy Nix installed, which Nix updates.
-      if let updater = model.updater, updater.isAvailable {
-        Divider()
-        SettingRow(
-          title: SettingText.checkForUpdates.title, description: SettingText.checkForUpdates.detail
-        ) {
-          Toggle("Check for Updates Automatically", isOn: Bindable(updater).checksAutomatically)
-            .toggleStyle(.switch)
-            .labelsHidden()
-        }
-        Divider()
-        SettingRow(
-          title: SettingText.checkForUpdatesNow.title,
-          description: SettingText.checkForUpdatesNow.detail
-        ) {
-          Button("Check Now") { updater.checkForUpdates() }
-        }
-      }
       Divider()
       SettingRow(
         title: SettingText.hotkey.title, description: SettingText.hotkey.detail
@@ -1474,10 +1461,43 @@ private struct GeneralPage: View {
         }
       }
     }
-    if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") {
-      Text("Ripcord \(String(describing: version))")
-        .font(.system(size: Metrics.settingsVersionFontSize))
+  }
+}
+
+/// Ripcord's icon, name and version, and the update check under them, as Raycast's About.
+private struct AboutPage: View {
+  @Bindable var model: SettingsModel
+
+  /// Empty in a bare `swift run`, which has no bundle.
+  private var version: String {
+    Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+  }
+
+  var body: some View {
+    VStack(spacing: 4) {
+      Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 72, height: 72)
+      Text("Ripcord").font(.system(size: Metrics.settingsAboutNameFontSize, weight: .bold))
+      Text(version).font(.system(size: Metrics.settingsPageSummaryFontSize))
         .foregroundStyle(.secondary)
+        .textSelection(.enabled)
+    }
+    .frame(maxWidth: .infinity)
+    // Not in a copy Nix installed, which Nix updates.
+    if let updater = model.updater, updater.isAvailable {
+      CardHeading(title: "Updates")
+      Card {
+        SettingRow(title: SettingText.checkForUpdatesNow.title, description: "v\(version)") {
+          Button("Check Now") { updater.checkForUpdates() }
+        }
+        Divider()
+        SettingRow(
+          title: SettingText.checkForUpdates.title, description: SettingText.checkForUpdates.detail
+        ) {
+          Toggle("Check for Updates Automatically", isOn: Bindable(updater).checksAutomatically)
+            .toggleStyle(.switch)
+            .labelsHidden()
+        }
+      }
     }
   }
 }
