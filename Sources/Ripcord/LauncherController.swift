@@ -4122,6 +4122,10 @@ final class LauncherController: NSObject, NSWindowDelegate {
       action == .delete ? clipboard.delete(id) : clipboard.togglePin(id)
       model.menu = nil
       refreshRows(selecting: action == .togglePin ? "clip:\(id)" : selected)
+    case .movePin(let other):
+      clipboard.swapPins(id, other)
+      model.menu = nil
+      refreshRows(selecting: "clip:\(id)")
     case .deleteAll:
       // Asked first: the entries have no undo.
       model.menu = nil
